@@ -649,8 +649,12 @@ export default function ArcadeViewer() {
       (isMobileVpNow ? 0.76 : 0.84) /
       (2 * heroTanHalfH);
     const heroRadius = Math.max(heroFitH, heroFitW);
-    // Idle theta on the same +360° branch as the hero pose (405° -> 425°)
+    // Idle theta on the same +360° branch as the hero pose (405° -> 425°),
+    // plus one full turn: the stepped rotation spins 405° -> 785° (which
+    // lands exactly on the idle direction, 65°) so the turn is unmistakable
+    // while the start/end directions themselves stay constant.
     const idleThetaLong = IDLE_THETA_RAD + Math.PI * 2;
+    const idleThetaSpinEnd = idleThetaLong + Math.PI * 2;
 
     // Idle radius for the slot aspect (mirrors frameIdleCamera's framing)
     const slotAspect = slotRect.width / Math.max(slotRect.height, 1);
@@ -718,19 +722,20 @@ export default function ArcadeViewer() {
       if (elapsed < PHASE_EXIT_TOTAL_MS) {
         // Reverse GLIDE: stage shrinks/moves back into the hero slot while
         // the camera settles hero -> idle. Theta does NOT blend linearly:
-        // it holds the start angle, rotates through a smoothstep window
-        // in the middle of the glide, then holds the idle angle — a
-        // stepped rotation while translating back into place.
+        // it holds the hero angle, performs one full smoothstepped turn
+        // (+380°, landing exactly on the idle direction) through the
+        // middle of the glide, then holds — a stepped rotation while
+        // translating back into place, endpoints visually constant.
         const rawT = (elapsed - PHASE_EXIT_FACE_MS) / PHASE_EXIT_GLIDE_MS;
         const t = easeInOutCubic(rawT);
-        const stepWindow = Math.min(1, Math.max(0, (rawT - 0.3) / 0.4)); // 0 until 30%, 1 after 70%
+        const stepWindow = Math.min(1, Math.max(0, (rawT - 0.2) / 0.6)); // 0 until 20%, 1 after 80%
         const thetaStep = stepWindow * stepWindow * (3 - 2 * stepWindow); // smoothstep
         stageEl.style.transform = `translate3d(${lerp(0, endTx, t)}px, ${lerp(0, endTy, t)}px, 0) scale(${lerp(1, endScale, t)})`;
         tempTarget.lerpVectors(heroTarget, boxCenter, t);
         setCameraFromSpherical(
           camera,
           tempTarget,
-          lerp(HERO_THETA_RAD, idleThetaLong, thetaStep),
+          lerp(HERO_THETA_RAD, idleThetaSpinEnd, thetaStep),
           lerp(HERO_PHI_RAD, IDLE_PHI_RAD, t),
           lerp(heroRadius, idleRadius, t),
           lerp(startFov, DEFAULT_FOV_DEG, t),
