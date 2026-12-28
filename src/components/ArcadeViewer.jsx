@@ -649,10 +649,11 @@ export default function ArcadeViewer() {
       (isMobileVpNow ? 0.76 : 0.84) /
       (2 * heroTanHalfH);
     const heroRadius = Math.max(heroFitH, heroFitW);
-    // Exit rotation runs the OTHER direction (decreasing theta): hero
-    // 405° swings back/down to the idle 65° (−340°) — a near-full turn
-    // landing exactly on the idle direction, applied with inertia lag
-    // below (back moves first, front catches up).
+    // Idle theta on the +360° branch next to the facing angle (450° -> 425°):
+    // exit rotation runs decreasing (the other direction) landing exactly
+    // on the idle direction — lagged behind the glide on desktop
+    // (back moves first, front rotates after), plain lerp on mobile.
+    const idleThetaLong = IDLE_THETA_RAD + Math.PI * 2;
 
     // Idle radius for the slot aspect (mirrors frameIdleCamera's framing)
     const slotAspect = slotRect.width / Math.max(slotRect.height, 1);
@@ -701,14 +702,15 @@ export default function ArcadeViewer() {
 
       if (elapsed < PHASE_EXIT_FACE_MS) {
         // Reverse FACE: focused CRT pose -> centered hero pose (stage stays
-        // fullscreen; only the small 450° -> 405° unfacing arc, no spin)
+        // fullscreen). No rotation at all: theta frozen at the facing
+        // angle (450°) for the whole exit — only target/phi/radius settle.
         const t = easeInOutCubic(elapsed / PHASE_EXIT_FACE_MS);
         stageEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
         tempTarget.lerpVectors(focusPose.target, heroTarget, t);
         setCameraFromSpherical(
           camera,
           tempTarget,
-          lerp(focusPose.thetaRad, HERO_THETA_RAD, t),
+          MONITOR_THETA_RAD,
           lerp(focusPose.phiRad, HERO_PHI_RAD, t),
           lerp(focusPose.radius, heroRadius, t),
           startFov,
@@ -718,25 +720,31 @@ export default function ArcadeViewer() {
       }
 
       if (elapsed < PHASE_EXIT_TOTAL_MS) {
-        // Reverse GLIDE with inertia-of-rest lag: the BACK of the move
-        // (stage shrink/translate, radius, target — dragged from behind)
-        // starts immediately, while theta (the FRONT direction) holds,
-        // then swings around exponentially in the opposite direction
-        // (405° -> 65°) catching up by the end — like the cabinet being
-        // pulled back by its rear and its facing rotating after it.
+        // Reverse GLIDE, dragged from the back: the stage (back of the
+        // move) shrinks/translates into its slot first; the FRONT
+        // (facing theta) waits, then rotates into its place as the back
+        // arrives. Desktop: camera settle lags the stage and theta
+        // catches up exponentially (decreasing theta 450° -> 425°).
+        // Mobile: plain lerp — theta rotates together with the move
+        // from its place straight to its target place.
         const rawT = (elapsed - PHASE_EXIT_FACE_MS) / PHASE_EXIT_GLIDE_MS;
-        const t = easeInOutCubic(rawT);
-        const lagWindow = Math.min(1, Math.max(0, (rawT - 0.35) / 0.65)); // rotation starts at 35% of glide
-        const thetaStep = easeOutExpo(lagWindow); // exponential catch-up
-        stageEl.style.transform = `translate3d(${lerp(0, endTx, t)}px, ${lerp(0, endTy, t)}px, 0) scale(${lerp(1, endScale, t)})`;
-        tempTarget.lerpVectors(heroTarget, boxCenter, t);
+        const tStage = easeInOutCubic(rawT);
+        const isMobileNow = vpW < 640 || vpW / Math.max(vpH, 1) < 0.85;
+        const lagRaw = isMobileNow
+          ? rawT
+          : Math.min(1, Math.max(0, (rawT - 0.18) / 0.82)); // camera starts at 18% of glide
+        const tCam = easeInOutCubic(lagRaw);
+        const thetaLagRaw = Math.min(1, Math.max(0, (rawT - 0.35) / 0.65)); // front waits until 35%
+        const thetaT = isMobileNow ? tStage : easeOutExpo(thetaLagRaw);
+        stageEl.style.transform = `translate3d(${lerp(0, endTx, tStage)}px, ${lerp(0, endTy, tStage)}px, 0) scale(${lerp(1, endScale, tStage)})`;
+        tempTarget.lerpVectors(heroTarget, boxCenter, tCam);
         setCameraFromSpherical(
           camera,
           tempTarget,
-          lerp(HERO_THETA_RAD, IDLE_THETA_RAD, thetaStep),
-          lerp(HERO_PHI_RAD, IDLE_PHI_RAD, t),
-          lerp(heroRadius, idleRadius, t),
-          lerp(startFov, DEFAULT_FOV_DEG, t),
+          lerp(MONITOR_THETA_RAD, idleThetaLong, thetaT),
+          lerp(HERO_PHI_RAD, IDLE_PHI_RAD, tCam),
+          lerp(heroRadius, idleRadius, tCam),
+          lerp(startFov, DEFAULT_FOV_DEG, tCam),
         );
         animRafRef.current = requestAnimationFrame(tick);
         return;
