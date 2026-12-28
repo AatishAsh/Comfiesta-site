@@ -254,7 +254,12 @@ export default function ArcadeViewer() {
     // No user rotation of the model (middle-click drag / mobile touch
     // rotate removed) — orientation is driven only by the animations.
     // controls object remains for target/camera state management.
+    // Disabled entirely + touch-action restored so vertical swipes on
+    // the canvas scroll the page instead of being swallowed by
+    // OrbitControls' touch handlers (it sets touch-action:none).
+    controls.enabled = false;
     controls.enableRotate = false;
+    renderer.domElement.style.touchAction = 'auto';
     controls.enableZoom = false;
     controls.enablePan = false;
     controls.enableDamping = true;
@@ -577,7 +582,7 @@ export default function ArcadeViewer() {
       if (typeof engine.frameIdleCamera === 'function') {
         engine.frameIdleCamera(w / h);
       }
-      engine.controls.enabled = true;
+      engine.controls.enabled = false; // stays disabled: no user rotation, page swipe/scroll passes through
     }
 
     if (pac) {
@@ -771,6 +776,38 @@ export default function ArcadeViewer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Projected on-screen rect of the 3D CRT screen mesh (px), or null
+  const getCrtScreenRect = () => {
+    const engine = engineRef.current;
+    if (!engine || !engine.screenMesh) return null;
+    try {
+      const mesh = engine.screenMesh;
+      mesh.updateWorldMatrix(true, false);
+      const posAttr = mesh.geometry.attributes.position;
+      const projected = new THREE.Vector3();
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (let i = 0; i < posAttr.count; i++) {
+        projected.fromBufferAttribute(posAttr, i);
+        projected.applyMatrix4(mesh.matrixWorld);
+        projected.project(engine.camera);
+        if (projected.z > 1) return null;
+        const px = (projected.x * 0.5 + 0.5) * window.innerWidth;
+        const py = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+        minX = Math.min(minX, px);
+        maxX = Math.max(maxX, px);
+        minY = Math.min(minY, py);
+        maxY = Math.max(maxY, py);
+      }
+      if (!(maxX > minX && maxY > minY)) return null;
+      return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, w: maxX - minX, h: maxY - minY };
+    } catch {
+      return null;
+    }
+  };
+
   // Mobile enlarged screen pops OUT of the cabinet's CRT: animate from
   // the 3D screen mesh's projected on-screen rect to the overlay rect
   // (WAAPI overrides the CSS fallback animation while running).
@@ -797,39 +834,12 @@ export default function ArcadeViewer() {
       let startScaleY = 0.45;
       let deltaX = 0;
       let deltaY = 40;
-      try {
-        const mesh = engine.screenMesh;
-        mesh.updateWorldMatrix(true, false);
-        const posAttr = mesh.geometry.attributes.position;
-        const projected = new THREE.Vector3();
-        let minX = Infinity;
-        let maxX = -Infinity;
-        let minY = Infinity;
-        let maxY = -Infinity;
-        let valid = true;
-        for (let i = 0; i < posAttr.count; i++) {
-          projected.fromBufferAttribute(posAttr, i);
-          projected.applyMatrix4(mesh.matrixWorld);
-          projected.project(engine.camera);
-          if (projected.z > 1) {
-            valid = false;
-            break;
-          }
-          const px = (projected.x * 0.5 + 0.5) * window.innerWidth;
-          const py = (-projected.y * 0.5 + 0.5) * window.innerHeight;
-          minX = Math.min(minX, px);
-          maxX = Math.max(maxX, px);
-          minY = Math.min(minY, py);
-          maxY = Math.max(maxY, py);
-        }
-        if (valid && maxX > minX && maxY > minY) {
-          startScaleX = Math.max((maxX - minX) / finalW, 0.05);
-          startScaleY = Math.max((maxY - minY) / finalH, 0.05);
-          deltaX = (minX + maxX) / 2 - finalCx;
-          deltaY = (minY + maxY) / 2 - finalCy;
-        }
-      } catch {
-        // keep generic fallback pop
+      const crtRect = getCrtScreenRect();
+      if (crtRect) {
+        startScaleX = Math.max(crtRect.w / finalW, 0.05);
+        startScaleY = Math.max(crtRect.h / finalH, 0.05);
+        deltaX = crtRect.cx - finalCx;
+        deltaY = crtRect.cy - finalCy;
       }
 
       wrapEl.animate(
@@ -841,6 +851,51 @@ export default function ArcadeViewer() {
           { opacity: 1, transform: 'translate(-50%, 0px) scale(1, 1)' },
         ],
         { duration: 560, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' },
+      );
+    });
+
+    return () => cancelAnimationFrame(raf);
+  }, [phase]);
+
+  // Mobile game-screen OUT animation: exact reverse of the pop-in —
+  // the enlarged screen shrinks back into the cabinet CRT rect and
+  // fades as the cabinet exits (ease-in mirror of the entrance curve).
+  useEffect(() => {
+    if (phase !== 'exiting') return undefined;
+    const wrapEl = mobileScreenWrapRef.current;
+    if (!wrapEl || typeof wrapEl.animate !== 'function') return undefined;
+    if (window.innerWidth >= 640 && window.innerWidth / Math.max(window.innerHeight, 1) >= 0.85) {
+      return undefined; // mobile only
+    }
+
+    const raf = requestAnimationFrame(() => {
+      const finalW = wrapEl.offsetWidth;
+      const finalH = wrapEl.offsetHeight;
+      if (!finalW || !finalH) return;
+      const finalCx = window.innerWidth / 2;
+      const finalCy = wrapEl.offsetTop + finalH / 2;
+
+      let endScaleX = 0.45;
+      let endScaleY = 0.45;
+      let deltaX = 0;
+      let deltaY = 40;
+      const crtRect = getCrtScreenRect();
+      if (crtRect) {
+        endScaleX = Math.max(crtRect.w / finalW, 0.05);
+        endScaleY = Math.max(crtRect.h / finalH, 0.05);
+        deltaX = crtRect.cx - finalCx;
+        deltaY = crtRect.cy - finalCy;
+      }
+
+      wrapEl.animate(
+        [
+          { opacity: 1, transform: 'translate(-50%, 0px) scale(1, 1)' },
+          {
+            opacity: 0.35,
+            transform: `translate(calc(-50% + ${deltaX}px), ${deltaY}px) scale(${endScaleX}, ${endScaleY})`,
+          },
+        ],
+        { duration: 420, easing: 'cubic-bezier(0.5, 0, 0.75, 0)', fill: 'forwards' },
       );
     });
 
@@ -1250,11 +1305,14 @@ export default function ArcadeViewer() {
               </div>
             )}
 
-            {phase === 'playing' && (
+            {(phase === 'playing' || phase === 'exiting') && (
               <div
                 className="pointer-events-none fixed inset-0 z-[95]"
                 style={{ position: 'fixed', zIndex: 95 }}
               >
+                {/* HUD buttons below render only while playing; the mobile
+                    game screen above stays mounted through 'exiting' so
+                    its reverse pop-out animation can play into the CRT */}
                 {/* Mobile only: enlarged 2D game screen (mirrors the CRT
                     canvas every frame) — bigger to play than the 3D texture,
                     no need to zoom the cabinet itself in */}
@@ -1271,6 +1329,8 @@ export default function ArcadeViewer() {
                   />
                 </div>
 
+                {phase === 'playing' && (
+                  <>
                 {/* Top bar: Exit (left) + SFX / Pause / Reset pixel-art icons (right);
                     bigger hit targets on mobile with clear spacing between them */}
                 <div className="absolute left-0 right-0 top-0 flex items-start justify-between gap-3 p-3 sm:p-4">
@@ -1332,7 +1392,11 @@ export default function ArcadeViewer() {
                     </button>
                   </div>
                 </div>
+                  </>
+                )}
 
+                {phase === 'playing' && (
+                  <>
                 {/* Desktop bottom hint pill — no Start/Resume/Retry button
                     and no external tap bubble: what to press lives inside
                     the game canvas itself (PRESS START etc.) */}
@@ -1341,7 +1405,11 @@ export default function ArcadeViewer() {
                     Arrow Keys / WASD · P = Pause · Esc = Exit
                   </span>
                 </div>
+                  </>
+                )}
 
+                {phase === 'playing' && (
+                  <>
                 {/* Mobile touch controls at the BOTTOM, raised (16dvh) into
                     comfortable thumb reach without overlapping the cabinet's
                     control panel: big spaced pixel-arrow D-pad; no Start
@@ -1404,6 +1472,8 @@ export default function ArcadeViewer() {
                     </button>
                   </div>
                 </div>
+                  </>
+                )}
               </div>
             )}
           </>,
