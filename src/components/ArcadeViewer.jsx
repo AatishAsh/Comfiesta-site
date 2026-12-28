@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Gamepad2 } from 'lucide-react';
 import { PixelCursorIcon } from './PixelDecor.jsx';
+import { applyComicHalftoneShader } from '../utils/comicShader.js';
 
 // Verified CRT glass geometry (see docs/ARCADE_MONITOR_GEOMETRY.md)
 const MONITOR_TARGET_OFFSET = { x: 0.1476, y: 0.2296, z: -0.0008 };
@@ -40,6 +41,7 @@ export default function ArcadeViewer() {
   const viewerRef = useRef(null);
   const stageRef = useRef(null);
   const pointerDownPos = useRef(null);
+  const middleDragRef = useRef(null);
   const rafRef = useRef(null);
   const prevOverflowRef = useRef('');
   const fadeRef = useRef(null);
@@ -49,7 +51,26 @@ export default function ArcadeViewer() {
   useEffect(() => {
     const img = new Image();
     img.src = './assets/effects/SNAP.png';
+
+    const viewer = viewerRef.current;
+    let cleanupShader = () => {};
+    const handleModelLoad = () => {
+      cleanupShader();
+      cleanupShader = applyComicHalftoneShader(viewer);
+    };
+
+    if (viewer) {
+      viewer.addEventListener('load', handleModelLoad);
+      if (viewer.loaded) {
+        handleModelLoad();
+      }
+    }
+
     return () => {
+      if (viewer) {
+        viewer.removeEventListener('load', handleModelLoad);
+      }
+      cleanupShader();
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -253,11 +274,68 @@ export default function ArcadeViewer() {
   };
 
   const handlePointerDown = (e) => {
+    if (phase !== 'idle') return;
+
+    // Middle-click drag rotates the 3D cabinet freely
+    if (e.button === 1) {
+      e.preventDefault();
+      e.stopPropagation();
+      const viewer = viewerRef.current;
+      if (!viewer || typeof viewer.getCameraOrbit !== 'function') return;
+      const orbit = viewer.getCameraOrbit();
+      middleDragRef.current = {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        theta: orbit.theta,
+        phi: orbit.phi,
+        radius: orbit.radius,
+      };
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      return;
+    }
+
+    if (e.button !== 0) return;
     pointerDownPos.current = { x: e.clientX, y: e.clientY };
   };
 
+  const handlePointerMove = (e) => {
+    const drag = middleDragRef.current;
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    e.preventDefault();
+
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    const sensitivity = 0.009;
+    const nextTheta = drag.theta - dx * sensitivity;
+    const nextPhi = Math.max(0.15, Math.min(Math.PI - 0.15, drag.phi - dy * sensitivity));
+
+    viewer.cameraOrbit = `${nextTheta}rad ${nextPhi}rad ${drag.radius}m`;
+    if (typeof viewer.jumpCameraToGoal === 'function') {
+      viewer.jumpCameraToGoal();
+    }
+  };
+
+  const endMiddleDrag = (e) => {
+    const drag = middleDragRef.current;
+    if (!drag || (e.pointerId !== undefined && e.pointerId !== drag.pointerId)) return;
+    middleDragRef.current = null;
+    try {
+      e.currentTarget.releasePointerCapture?.(drag.pointerId);
+    } catch {
+      // Ignore if pointer capture was already released
+    }
+  };
+
   const handlePointerUp = (e) => {
-    if (!pointerDownPos.current) return;
+    if (middleDragRef.current) {
+      endMiddleDrag(e);
+      return;
+    }
+    if (e.button !== 0 || !pointerDownPos.current) return;
     const dx = e.clientX - pointerDownPos.current.x;
     const dy = e.clientY - pointerDownPos.current.y;
     pointerDownPos.current = null;
@@ -273,8 +351,16 @@ export default function ArcadeViewer() {
     <div className="relative flex h-[390px] w-full flex-col items-center justify-center sm:h-[470px] lg:h-[520px]">
       <div
         ref={stageRef}
+        onMouseDown={(e) => {
+          if (e.button === 1) e.preventDefault();
+        }}
+        onAuxClick={(e) => {
+          if (e.button === 1) e.preventDefault();
+        }}
         onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={endMiddleDrag}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
@@ -325,14 +411,6 @@ export default function ArcadeViewer() {
         <Gamepad2 className="h-4 w-4" />
         <span className="animate-blink-step">Click to Play Pac-Man</span>
       </button>
-
-      <span
-        className={`pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1 rounded border-2 border-popCyan bg-ink/80 px-2 py-0.5 font-mono text-[10px] font-bold text-popCyan transition-opacity duration-150 ${
-          isAnimating ? 'opacity-0' : 'opacity-100'
-        }`}
-      >
-        CLICK CABINET
-      </span>
 
       {/* Pure CSS Fall Guys lobby-style sunburst + chromatic blur backdrop + popping concentric rings (zero SVG) */}
       {isAnimating &&
