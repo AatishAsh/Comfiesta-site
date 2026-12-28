@@ -91,6 +91,7 @@ export function createCrtPacMan(onStateChange) {
   let lastTime = null;
   let stepAccumulator = 0;
   let attractDrawn = false;
+  let lastDrawTime = null;
 
   const g = {
     maze: cloneMaze(),
@@ -194,6 +195,7 @@ export function createCrtPacMan(onStateChange) {
     g.tick = 0;
     stepAccumulator = 0;
     lastTime = null;
+    lastDrawTime = null;
     resetPositions();
     emit();
     playBeep(523, 0.1);
@@ -207,6 +209,7 @@ export function createCrtPacMan(onStateChange) {
     g.status = 'playing';
     stepAccumulator = 0;
     lastTime = null;
+    lastDrawTime = null;
     resetPositions();
     emit();
   }
@@ -214,10 +217,12 @@ export function createCrtPacMan(onStateChange) {
   function togglePause() {
     if (g.status === 'playing') {
       g.status = 'paused';
+      lastDrawTime = null;
       emit();
     } else if (g.status === 'paused') {
       g.status = 'playing';
       lastTime = null;
+      lastDrawTime = null;
       emit();
     }
   }
@@ -672,7 +677,21 @@ export function createCrtPacMan(onStateChange) {
       stepAccumulator = 0;
     }
 
-    const alpha = g.status === 'playing' ? Math.min(1, stepAccumulator / tickMs) : 1;
+    // Overhead guard: while not actively playing (paused/gameover/idle/
+    // levelup on the CRT) the image is effectively still — only redraw at
+    // ~4fps for the blinking prompt text instead of every rAF frame.
+    // Live redraw-every-frame only happens during actual gameplay.
+    if (g.status !== 'playing') {
+      if (lastDrawTime !== null && now - lastDrawTime < 250) {
+        return false;
+      }
+      lastDrawTime = now;
+      draw(now, 1);
+      return true;
+    }
+
+    lastDrawTime = now;
+    const alpha = Math.min(1, stepAccumulator / tickMs);
     draw(now, alpha);
     return true;
   }

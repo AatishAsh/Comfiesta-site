@@ -412,16 +412,19 @@ export default function ArcadeViewer() {
       // upload the canvas to the 3D monitor texture when it changed
       if (state.pacGame && state.screenTexture) {
         const shouldTick = isPlayingRef.current;
+        // update() returns true only when the canvas actually changed
+        // (idle attract = still image; paused/gameover throttled to ~4fps)
         if (state.pacGame.update(performance.now(), shouldTick)) {
           state.screenTexture.needsUpdate = true;
-        }
-        // Mobile-only enlarged 2D screen mirrors the CRT canvas (the cabinet
-        // itself stays at its original size, fully visible behind it)
-        const mobileCanvas = mobileScreenRef.current;
-        if (mobileCanvas) {
-          const mobileCtx = mobileCanvas.getContext('2d');
-          if (mobileCtx) {
-            mobileCtx.drawImage(state.pacGame.canvas, 0, 0, mobileCanvas.width, mobileCanvas.height);
+          // Mobile-only enlarged 2D screen mirrors the CRT canvas (the
+          // cabinet itself stays at its original size, behind it) — only
+          // copied on dirty frames, not every rAF
+          const mobileCanvas = mobileScreenRef.current;
+          if (mobileCanvas) {
+            const mobileCtx = mobileCanvas.getContext('2d');
+            if (mobileCtx) {
+              mobileCtx.drawImage(state.pacGame.canvas, 0, 0, mobileCanvas.width, mobileCanvas.height);
+            }
           }
         }
       }
