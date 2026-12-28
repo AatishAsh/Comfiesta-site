@@ -582,9 +582,11 @@ export default function ArcadeViewer() {
     }
   };
 
-  // Short out-animation: shrink the fullscreen stage back into its hero
-  // slot while the camera glides back to the idle pose and the backdrop
-  // fades — a quick 240ms reverse of the takeover, no hard cut.
+  // Short out-animation that retraces the entrance beats in reverse
+  // (no whip rotation): first pull back from the focused CRT pose to the
+  // centered hero pose, then glide/shrink the stage back into its hero
+  // slot as the camera settles to idle — each segment uses the same
+  // easeInOutCubic as its entrance counterpart, not one linear blend.
   const exitArcade = useCallback(() => {
     if (animRafRef.current !== null) {
       cancelAnimationFrame(animRafRef.current);
@@ -620,9 +622,29 @@ export default function ArcadeViewer() {
     const endTy = slotRect.top + slotRect.height / 2 - vpH / 2;
     const endScale = Math.max(slotRect.height / Math.max(vpH, 1), 0.18);
 
-    const startTarget = controls.target.clone();
-    const startOrbit = getSphericalFromCamera(camera, startTarget);
     const startFov = camera.fov;
+
+    // Entrance poses retraced in reverse: focused CRT pose -> hero pose
+    const focusPose = computeFocusPose(vpW, vpH, boxCenter, boxSize, startFov);
+    const heroTarget = new THREE.Vector3(
+      boxCenter.x,
+      boxCenter.y + boxSize.y * 0.06,
+      boxCenter.z,
+    );
+    const vpAspectNow = vpW / Math.max(vpH, 1);
+    const heroFovRad = (startFov * Math.PI) / 180;
+    const heroTanHalfV = Math.tan(heroFovRad / 2);
+    const heroTanHalfH = heroTanHalfV * vpAspectNow;
+    const isMobileVpNow = vpW < 640 || vpAspectNow < 0.85;
+    const heroFitH =
+      boxSize.y / (isMobileVpNow ? 0.72 : 0.82) / (2 * heroTanHalfV);
+    const heroFitW =
+      Math.max(boxSize.x, boxSize.z) /
+      (isMobileVpNow ? 0.76 : 0.84) /
+      (2 * heroTanHalfH);
+    const heroRadius = Math.max(heroFitH, heroFitW);
+    // Idle theta on the same +360° branch as the hero pose (405° -> 425°)
+    const idleThetaLong = IDLE_THETA_RAD + Math.PI * 2;
 
     // Idle radius for the slot aspect (mirrors frameIdleCamera's framing)
     const slotAspect = slotRect.width / Math.max(slotRect.height, 1);
@@ -636,10 +658,6 @@ export default function ArcadeViewer() {
       (isMobileIdle ? 0.72 : 0.86) /
       (2 * idleTanHalf * Math.max(slotAspect, 0.25));
     const idleRadius = Math.max(idleFitH, idleFitW) * (isMobileIdle ? 1.04 : 0.96);
-
-    let thetaDelta = (IDLE_THETA_RAD - startOrbit.theta) % (Math.PI * 2);
-    if (thetaDelta > Math.PI) thetaDelta -= Math.PI * 2;
-    if (thetaDelta < -Math.PI) thetaDelta += Math.PI * 2;
 
     const backdropEl = backdropRef.current;
     if (backdropEl) {
@@ -655,29 +673,56 @@ export default function ArcadeViewer() {
     setPhase('exiting');
 
     const tempTarget = new THREE.Vector3();
-    const PHASE_EXIT_MS = 240;
+    // Compressed retrace of the entrance beats (480ms total, no whip):
+    // segment 1 reverses FACE (focus -> hero), segment 2 reverses GLIDE
+    // (fullscreen center -> hero slot, camera -> idle), both eased with
+    // the same easeInOutCubic as their entrance counterparts.
+    const PHASE_EXIT_FACE_MS = 200;
+    const PHASE_EXIT_GLIDE_MS = 280;
+    const PHASE_EXIT_TOTAL_MS = PHASE_EXIT_FACE_MS + PHASE_EXIT_GLIDE_MS;
     const startTime = performance.now();
 
     const tick = (now) => {
-      const rawT = Math.min(1, (now - startTime) / PHASE_EXIT_MS);
-      const t = easeInOutCubic(rawT);
+      const elapsed = now - startTime;
 
-      stageEl.style.transform = `translate3d(${lerp(0, endTx, t)}px, ${lerp(0, endTy, t)}px, 0) scale(${lerp(1, endScale, t)})`;
       if (backdropEl) {
-        backdropEl.style.opacity = String(1 - t);
+        backdropEl.style.opacity = String(
+          Math.max(0, 1 - elapsed / PHASE_EXIT_TOTAL_MS),
+        );
       }
 
-      tempTarget.lerpVectors(startTarget, boxCenter, t);
-      setCameraFromSpherical(
-        camera,
-        tempTarget,
-        startOrbit.theta + thetaDelta * t,
-        lerp(startOrbit.phi, IDLE_PHI_RAD, t),
-        lerp(startOrbit.radius, idleRadius, t),
-        lerp(startFov, DEFAULT_FOV_DEG, t),
-      );
+      if (elapsed < PHASE_EXIT_FACE_MS) {
+        // Reverse FACE: focused CRT pose -> centered hero pose (stage stays
+        // fullscreen; only the small 450° -> 405° unfacing arc, no spin)
+        const t = easeInOutCubic(elapsed / PHASE_EXIT_FACE_MS);
+        stageEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
+        tempTarget.lerpVectors(focusPose.target, heroTarget, t);
+        setCameraFromSpherical(
+          camera,
+          tempTarget,
+          lerp(focusPose.thetaRad, HERO_THETA_RAD, t),
+          lerp(focusPose.phiRad, HERO_PHI_RAD, t),
+          lerp(focusPose.radius, heroRadius, t),
+          startFov,
+        );
+        animRafRef.current = requestAnimationFrame(tick);
+        return;
+      }
 
-      if (rawT < 1) {
+      if (elapsed < PHASE_EXIT_TOTAL_MS) {
+        // Reverse GLIDE: stage shrinks/moves back into the hero slot while
+        // the camera settles hero -> idle (theta 405° -> 425°, phi -> 78°)
+        const t = easeInOutCubic((elapsed - PHASE_EXIT_FACE_MS) / PHASE_EXIT_GLIDE_MS);
+        stageEl.style.transform = `translate3d(${lerp(0, endTx, t)}px, ${lerp(0, endTy, t)}px, 0) scale(${lerp(1, endScale, t)})`;
+        tempTarget.lerpVectors(heroTarget, boxCenter, t);
+        setCameraFromSpherical(
+          camera,
+          tempTarget,
+          lerp(HERO_THETA_RAD, idleThetaLong, t),
+          lerp(HERO_PHI_RAD, IDLE_PHI_RAD, t),
+          lerp(heroRadius, idleRadius, t),
+          lerp(startFov, DEFAULT_FOV_DEG, t),
+        );
         animRafRef.current = requestAnimationFrame(tick);
         return;
       }
