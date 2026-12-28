@@ -1,0 +1,419 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    overflow-x: hidden;
+  }
+
+  body {
+    font-family: 'Space Grotesk', system-ui, sans-serif;
+    overflow-x: hidden;
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffe600' stroke='%230e0e0e' stroke-width='2' stroke-linejoin='miter' d='M3 2 L3 19 L8 15 L11 22 L14 20 L11 13 L18 13 Z'/%3E%3C/svg%3E") 3 2, auto;
+  }
+
+  a,
+  button,
+  [role="button"] {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23ff3b9a' stroke='%230e0e0e' stroke-width='2' stroke-linejoin='miter' d='M3 2 L3 19 L8 15 L11 22 L14 20 L11 13 L18 13 Z'/%3E%3C/svg%3E") 3 2, pointer;
+  }
+}
+
+/* ==================== COMIC / NEO-BRUTALIST UTILITIES ==================== */
+
+.comic-border {
+  border: 3px solid #0e0e0e;
+}
+
+.comic-border-thick {
+  border: 4px solid #0e0e0e;
+}
+
+.comic-shadow {
+  box-shadow: 6px 6px 0px #0e0e0e;
+}
+
+.comic-shadow-sm {
+  box-shadow: 4px 4px 0px #0e0e0e;
+}
+
+.comic-shadow-lg {
+  box-shadow: 9px 9px 0px #0e0e0e;
+}
+
+/* Chunky stepped 3D pixel/retro outline box */
+.pixel-3d-box {
+  border: 4px solid #0e0e0e;
+  box-shadow:
+    3px 3px 0px #0e0e0e,
+    6px 6px 0px #ff3b9a,
+    9px 9px 0px #0e0e0e;
+}
+
+.pixel-3d-box-cyan {
+  border: 4px solid #0e0e0e;
+  box-shadow:
+    3px 3px 0px #0e0e0e,
+    6px 6px 0px #00f0ff,
+    9px 9px 0px #0e0e0e;
+}
+
+/* Chunky stepped 3D retro-comic headline shadow */
+.pixel-3d-text {
+  -webkit-text-stroke: 3px #0e0e0e;
+  paint-order: stroke fill;
+  text-shadow:
+    3px 3px 0px #0e0e0e,
+    6px 6px 0px #ff3b9a,
+    9px 9px 0px #0e0e0e;
+}
+
+.pixel-3d-text-cyan {
+  -webkit-text-stroke: 3px #0e0e0e;
+  paint-order: stroke fill;
+  text-shadow:
+    3px 3px 0px #0e0e0e,
+    6px 6px 0px #00f0ff,
+    9px 9px 0px #0e0e0e;
+}
+
+/* Die-cut white-rimmed comic sticker cutout */
+.sticker-cutout {
+  border: 3px solid #0e0e0e;
+  outline: 4px solid #ffffff;
+  box-shadow: 6px 6px 0px 4px #0e0e0e;
+}
+
+/* Subtle retro CRT scanlines overlay */
+.crt-scanlines {
+  position: relative;
+}
+
+.crt-scanlines::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0) 0px,
+    rgba(255, 255, 255, 0) 3px,
+    rgba(0, 0, 0, 0.16) 4px
+  );
+  z-index: 1;
+}
+
+.crt-scanlines > *:not(.comic-effect) {
+  position: relative;
+  z-index: 2;
+}
+
+/* Floating pixel cursor & blink animations */
+@keyframes cursor-bob {
+  0%, 100% {
+    transform: translate(0, 0) rotate(-6deg);
+  }
+  50% {
+    transform: translate(6px, -8px) rotate(4deg);
+  }
+}
+
+.animate-cursor-bob {
+  animation: cursor-bob 2.8s ease-in-out infinite;
+}
+
+@keyframes blink-step {
+  0%, 49% {
+    opacity: 1;
+  }
+  50%, 100% {
+    opacity: 0.25;
+  }
+}
+
+.animate-blink-step {
+  animation: blink-step 1.1s steps(1, end) infinite;
+}
+
+.comic-press {
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.comic-press:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 8px 8px 0px #0e0e0e;
+}
+
+.comic-press:active {
+  transform: translate(3px, 3px);
+  box-shadow: 2px 2px 0px #0e0e0e;
+}
+
+/* Outlined comic display text */
+.comic-text-outline {
+  -webkit-text-stroke: 2px #0e0e0e;
+  paint-order: stroke fill;
+  text-shadow: 4px 4px 0px #0e0e0e;
+}
+
+.comic-text-outline-lg {
+  -webkit-text-stroke: 3px #0e0e0e;
+  paint-order: stroke fill;
+  text-shadow: 6px 6px 0px #0e0e0e;
+}
+
+/* ==================== SECTION BACKGROUNDS ==================== */
+
+/* Halftone dot backgrounds */
+.bg-halftone-yellow {
+  background-color: #ffe600;
+  background-image: radial-gradient(rgba(14, 14, 14, 0.22) 2px, transparent 2px);
+  background-size: 16px 16px;
+}
+
+.bg-halftone-paper {
+  background-color: #fff7e8;
+  background-image: radial-gradient(rgba(255, 59, 154, 0.2) 1.8px, transparent 1.8px);
+  background-size: 18px 18px;
+}
+
+.bg-halftone-pink {
+  background-color: #ff99c8;
+  background-image: radial-gradient(rgba(14, 14, 14, 0.16) 2px, transparent 2px);
+  background-size: 16px 16px;
+}
+
+.bg-halftone-cyan {
+  background-color: #b8f7ff;
+  background-image: radial-gradient(rgba(14, 14, 14, 0.15) 1.8px, transparent 1.8px);
+  background-size: 14px 14px;
+}
+
+/* Retro pixel grid for Hero */
+.bg-hero-grid {
+  background-color: #5b21b6;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.1) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.1) 1px, transparent 1px),
+    radial-gradient(circle at 20% 20%, rgba(255, 59, 154, 0.45), transparent 45%),
+    radial-gradient(circle at 80% 75%, rgba(0, 240, 255, 0.4), transparent 45%);
+  background-size: 36px 36px, 36px 36px, 100% 100%, 100% 100%;
+}
+
+/* Cyber-brutalist grid for Technical Events */
+.bg-cyber-grid {
+  background-color: #090d1a;
+  background-image:
+    linear-gradient(to right, rgba(0, 240, 255, 0.1) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 240, 255, 0.1) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Retro arcade / pixel board for Sponsors */
+.bg-arcade-board {
+  background-color: #141126;
+  background-image:
+    radial-gradient(rgba(255, 230, 0, 0.16) 2px, transparent 2px),
+    radial-gradient(rgba(255, 59, 154, 0.14) 2px, transparent 2px);
+  background-size: 28px 28px;
+  background-position: 0 0, 14px 14px;
+}
+
+/* Bold zine stripes for FAQ & Contact */
+.bg-zine-paper {
+  background-color: #f4efe6;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(14, 14, 14, 0.03),
+    rgba(14, 14, 14, 0.03) 10px,
+    transparent 10px,
+    transparent 20px
+  );
+}
+
+/* Speech bubble tail */
+.speech-tail::after {
+  content: '';
+  position: absolute;
+  bottom: -18px;
+  left: 34px;
+  width: 0;
+  height: 0;
+  border-left: 14px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 18px solid #0e0e0e;
+}
+
+.speech-tail::before {
+  content: '';
+  position: absolute;
+  bottom: -12px;
+  left: 36px;
+  width: 0;
+  height: 0;
+  border-left: 10px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 13px solid #fff7e8;
+  z-index: 2;
+}
+
+/* ==================== MARQUEE TICKER ==================== */
+
+@keyframes ticker-scroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.ticker-track {
+  display: flex;
+  width: max-content;
+  animation: ticker-scroll 24s linear infinite;
+}
+
+.ticker-track-reverse {
+  display: flex;
+  width: max-content;
+  animation: ticker-scroll 28s linear infinite reverse;
+}
+
+.ticker-wrap:hover .ticker-track,
+.ticker-wrap:hover .ticker-track-reverse {
+  animation-play-state: paused;
+}
+
+@keyframes float-slow {
+  0%, 100% {
+    transform: translateY(0px) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(2deg);
+  }
+}
+
+.animate-float-slow {
+  animation: float-slow 4.5s ease-in-out infinite;
+}
+
+@keyframes spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin-slow {
+  animation: spin-slow 18s linear infinite;
+}
+
+/* Subtle floating motion for transparent 3D arcade cabinet */
+@keyframes float-arcade {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+.animate-float-arcade {
+  animation: float-arcade 4s ease-in-out infinite;
+}
+
+/* Zoom-in arrival animation for the /arcade CRT screen */
+@keyframes arcade-screen-zoom {
+  0% {
+    transform: scale(0.72);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-arcade-zoom {
+  animation: arcade-screen-zoom 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ==================== SCROLL-TRIGGERED ANIMATIONS ==================== */
+
+.scroll-reveal {
+  opacity: 0;
+  will-change: transform, opacity;
+  transition-property: opacity, transform;
+  transition-duration: 560ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reveal-up {
+  transform: translateY(28px);
+}
+
+.reveal-pop {
+  transform: translateY(20px) scale(0.9);
+  transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.reveal-left {
+  transform: translateX(-34px);
+}
+
+.reveal-right {
+  transform: translateX(34px);
+}
+
+.reveal-tilt {
+  transform: translateY(24px) rotate(-3deg) scale(0.94);
+  transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.reveal-slam {
+  transform: scale(1.35) rotate(-8deg);
+  transition-duration: 420ms;
+  transition-timing-function: cubic-bezier(0.34, 1.75, 0.64, 1);
+}
+
+.scroll-reveal.is-visible {
+  opacity: 1;
+  transform: translate(0, 0) scale(1) rotate(0deg);
+}
+
+/* Comic sticker slam-in on scroll (preserves existing Tailwind rotate/float classes on child) */
+.comic-effect-wrap {
+  opacity: 0;
+  transform: scale(0.45) rotate(-14deg);
+  will-change: transform, opacity;
+  transition:
+    opacity 320ms ease-out,
+    transform 460ms cubic-bezier(0.34, 1.75, 0.64, 1);
+}
+
+.comic-effect-wrap.is-visible {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-reveal,
+  .comic-effect-wrap {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+/* Ensure model-viewer fills its container nicely */
+model-viewer {
+  width: 100%;
+  height: 100%;
+  --poster-color: transparent;
+  background: transparent;
+}
