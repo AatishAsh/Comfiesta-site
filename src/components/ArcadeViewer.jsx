@@ -119,6 +119,7 @@ export default function ArcadeViewer() {
   const prevOverflowRef = useRef('');
   const backdropRef = useRef(null);
   const mobileScreenRef = useRef(null);
+  const mobileScreenWrapRef = useRef(null);
   const engineRef = useRef(null);
   const isAnimatingRef = useRef(false);
   const isPlayingRef = useRef(false);
@@ -720,31 +721,43 @@ export default function ArcadeViewer() {
       }
 
       if (elapsed < PHASE_EXIT_TOTAL_MS) {
-        // Reverse GLIDE, dragged from the back: the stage (back of the
-        // move) shrinks/translates into its slot first; the FRONT
-        // (facing theta) waits, then rotates into its place as the back
-        // arrives. Desktop: camera settle lags the stage and theta
-        // catches up exponentially (decreasing theta 450° -> 425°).
-        // Mobile: plain lerp — theta rotates together with the move
-        // from its place straight to its target place.
+        // Reverse GLIDE — simultaneous swing + retreat, not sequenced:
+        // the FRONT swings left at the same time as the back moves,
+        // until the back faces the travel direction (toward the slot);
+        // the move continues with the back leading, then as the back
+        // settles into place the front swings right back to its normal
+        // (idle) facing. Mobile: plain lerp — face rotates right
+        // continuously as the back moves to its place.
         const rawT = (elapsed - PHASE_EXIT_FACE_MS) / PHASE_EXIT_GLIDE_MS;
         const tStage = easeInOutCubic(rawT);
         const isMobileNow = vpW < 640 || vpW / Math.max(vpH, 1) < 0.85;
-        const lagRaw = isMobileNow
-          ? rawT
-          : Math.min(1, Math.max(0, (rawT - 0.18) / 0.82)); // camera starts at 18% of glide
-        const tCam = easeInOutCubic(lagRaw);
-        const thetaLagRaw = Math.min(1, Math.max(0, (rawT - 0.35) / 0.65)); // front waits until 35%
-        const thetaT = isMobileNow ? tStage : easeOutExpo(thetaLagRaw);
+        const smooth01 = (x) => {
+          const c = Math.min(1, Math.max(0, x));
+          return c * c * (3 - 2 * c);
+        };
+        // Desktop swing-left peak: front turned 90° left (540°), back
+        // toward the slot; final idle direction on the same branch (785°)
+        const swingLeftTheta = MONITOR_THETA_RAD + Math.PI / 2;
+        const idleThetaEnd = idleThetaLong + Math.PI * 2;
+        let theta;
+        if (isMobileNow) {
+          theta = lerp(MONITOR_THETA_RAD, idleThetaEnd, tStage);
+        } else if (rawT < 0.55) {
+          // Front swings left WHILE moving back (first 45% of glide)
+          theta = lerp(MONITOR_THETA_RAD, swingLeftTheta, smooth01(rawT / 0.45));
+        } else {
+          // Back settles while front swings right back to idle facing
+          theta = lerp(swingLeftTheta, idleThetaEnd, smooth01((rawT - 0.55) / 0.45));
+        }
         stageEl.style.transform = `translate3d(${lerp(0, endTx, tStage)}px, ${lerp(0, endTy, tStage)}px, 0) scale(${lerp(1, endScale, tStage)})`;
-        tempTarget.lerpVectors(heroTarget, boxCenter, tCam);
+        tempTarget.lerpVectors(heroTarget, boxCenter, tStage);
         setCameraFromSpherical(
           camera,
           tempTarget,
-          lerp(MONITOR_THETA_RAD, idleThetaLong, thetaT),
-          lerp(HERO_PHI_RAD, IDLE_PHI_RAD, tCam),
-          lerp(heroRadius, idleRadius, tCam),
-          lerp(startFov, DEFAULT_FOV_DEG, tCam),
+          theta,
+          lerp(HERO_PHI_RAD, IDLE_PHI_RAD, tStage),
+          lerp(heroRadius, idleRadius, tStage),
+          lerp(startFov, DEFAULT_FOV_DEG, tStage),
         );
         animRafRef.current = requestAnimationFrame(tick);
         return;
@@ -757,6 +770,82 @@ export default function ArcadeViewer() {
     animRafRef.current = requestAnimationFrame(tick);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Mobile enlarged screen pops OUT of the cabinet's CRT: animate from
+  // the 3D screen mesh's projected on-screen rect to the overlay rect
+  // (WAAPI overrides the CSS fallback animation while running).
+  useEffect(() => {
+    if (phase !== 'playing') return undefined;
+    const wrapEl = mobileScreenWrapRef.current;
+    const engine = engineRef.current;
+    if (!wrapEl || !engine || !engine.screenMesh || typeof wrapEl.animate !== 'function') {
+      return undefined;
+    }
+    if (window.innerWidth >= 640 && window.innerWidth / Math.max(window.innerHeight, 1) >= 0.85) {
+      return undefined; // mobile only
+    }
+
+    const raf = requestAnimationFrame(() => {
+      const finalW = wrapEl.offsetWidth;
+      const finalH = wrapEl.offsetHeight;
+      if (!finalW || !finalH) return;
+      const finalCx = window.innerWidth / 2;
+      const finalCy = wrapEl.offsetTop + finalH / 2;
+
+      // Fallback generic pop if projection is unavailable
+      let startScaleX = 0.45;
+      let startScaleY = 0.45;
+      let deltaX = 0;
+      let deltaY = 40;
+      try {
+        const mesh = engine.screenMesh;
+        mesh.updateWorldMatrix(true, false);
+        const posAttr = mesh.geometry.attributes.position;
+        const projected = new THREE.Vector3();
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
+        let valid = true;
+        for (let i = 0; i < posAttr.count; i++) {
+          projected.fromBufferAttribute(posAttr, i);
+          projected.applyMatrix4(mesh.matrixWorld);
+          projected.project(engine.camera);
+          if (projected.z > 1) {
+            valid = false;
+            break;
+          }
+          const px = (projected.x * 0.5 + 0.5) * window.innerWidth;
+          const py = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+          minX = Math.min(minX, px);
+          maxX = Math.max(maxX, px);
+          minY = Math.min(minY, py);
+          maxY = Math.max(maxY, py);
+        }
+        if (valid && maxX > minX && maxY > minY) {
+          startScaleX = Math.max((maxX - minX) / finalW, 0.05);
+          startScaleY = Math.max((maxY - minY) / finalH, 0.05);
+          deltaX = (minX + maxX) / 2 - finalCx;
+          deltaY = (minY + maxY) / 2 - finalCy;
+        }
+      } catch {
+        // keep generic fallback pop
+      }
+
+      wrapEl.animate(
+        [
+          {
+            opacity: 0.35,
+            transform: `translate(calc(-50% + ${deltaX}px), ${deltaY}px) scale(${startScaleX}, ${startScaleY})`,
+          },
+          { opacity: 1, transform: 'translate(-50%, 0px) scale(1, 1)' },
+        ],
+        { duration: 560, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' },
+      );
+    });
+
+    return () => cancelAnimationFrame(raf);
+  }, [phase]);
 
   // Keyboard controls — active ONLY while playing on the 3D CRT
   useEffect(() => {
@@ -1169,7 +1258,10 @@ export default function ArcadeViewer() {
                 {/* Mobile only: enlarged 2D game screen (mirrors the CRT
                     canvas every frame) — bigger to play than the 3D texture,
                     no need to zoom the cabinet itself in */}
-                <div className="animate-mobile-screen-in absolute left-1/2 top-[11dvh] aspect-[640/512] w-[94vw] max-w-[480px] -translate-x-1/2 overflow-hidden rounded-xl border-2 border-white/25 bg-[#050712] shadow-[0_0_18px_rgba(0,0,0,0.45)] sm:hidden">
+                <div
+                  ref={mobileScreenWrapRef}
+                  className="animate-mobile-screen-in absolute left-1/2 top-[11dvh] aspect-[640/512] w-[94vw] max-w-[480px] -translate-x-1/2 overflow-hidden rounded-xl border-2 border-white/25 bg-[#050712] shadow-[0_0_18px_rgba(0,0,0,0.45)] sm:hidden"
+                >
                   <canvas
                     ref={mobileScreenRef}
                     width={640}
