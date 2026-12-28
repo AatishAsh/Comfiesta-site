@@ -1155,22 +1155,6 @@ export default function ArcadeViewer() {
                 className="pointer-events-none fixed inset-0 z-[95]"
                 style={{ position: 'fixed', zIndex: 95 }}
               >
-                {/* Mobile only: blur the top of the cabinet (marquee area
-                    above the controls) so the enlarged game screen pops
-                    while the full cabinet stays visible behind it */}
-                <div
-                  className="absolute left-0 right-0 top-0 h-[34dvh] sm:hidden"
-                  style={{
-                    backdropFilter: 'blur(7px)',
-                    WebkitBackdropFilter: 'blur(7px)',
-                    background:
-                      'linear-gradient(to bottom, rgba(16,19,38,0.55) 0%, rgba(16,19,38,0.25) 55%, transparent 100%)',
-                    maskImage: 'linear-gradient(to bottom, black 55%, transparent 100%)',
-                    WebkitMaskImage: 'linear-gradient(to bottom, black 55%, transparent 100%)',
-                  }}
-                  aria-hidden="true"
-                />
-
                 {/* Mobile only: enlarged 2D game screen (mirrors the CRT
                     canvas every frame) — bigger to play than the 3D texture,
                     no need to zoom the cabinet itself in */}
