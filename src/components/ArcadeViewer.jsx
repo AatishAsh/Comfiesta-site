@@ -1,13 +1,24 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
-import { Gamepad2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Gamepad2,
+  Pause,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import { PixelCursorIcon } from './PixelDecor.jsx';
 import { createComicToonMaterial, createToonGradientMap } from '../utils/comicShader.js';
+import { createCrtPacMan } from '../utils/crtPacMan.js';
 
 // Verified CRT glass geometry (see docs/ARCADE_MONITOR_GEOMETRY.md)
 const MONITOR_TARGET_OFFSET = { x: 0.1476, y: 0.2296, z: -0.0008 };
@@ -24,18 +35,60 @@ const HERO_PHI_RAD = (82 * Math.PI) / 180;
 const MONITOR_THETA_RAD = ((90 + 360) * Math.PI) / 180;
 const MONITOR_PHI_RAD = (75 * Math.PI) / 180;
 
-// Clean, fast 5-beat sequence (~2.26s total)
+// Outward normal of the 15°-tilted CRT glass plane
+const CRT_NORMAL = { x: 0.965926, y: 0.258817, z: -0.00066 };
+
+// Focus targets (origin-independent offsets from boxCenter & boxSize):
+// - Desktop: frames BOTH CRT monitor (y ~113..146) AND control panel (y ~104..110, x ~76)
+const DESKTOP_FOCUS_OFFSET = { x: 0.1928, y: 0.2064, z: -0.0008 };
+const DESKTOP_FOCUS_PHI_RAD = (77 * Math.PI) / 180;
+const DESKTOP_FOCUS_H_RATIO = 0.28; // ~50 units vertical (monitor + controls)
+const DESKTOP_FOCUS_W_RATIO = 0.78; // ~52 units horizontal (full bezel + panel)
+
+// - Mobile: shifts target lower so monitor + controls sit in upper ~62%
+//   and lower coin door area stays exposed behind the bottom touch controls
+const MOBILE_FOCUS_OFFSET = { x: 0.1928, y: 0.1165, z: -0.0008 };
+const MOBILE_FOCUS_PHI_RAD = (79 * Math.PI) / 180;
+const MOBILE_FOCUS_H_RATIO = 0.42; // ~75 units vertical (monitor + controls + coin door)
+const MOBILE_FOCUS_W_RATIO = 0.90; // ~60 units horizontal
+
+// Clean 4-beat sequence ending locked on the playable CRT (~1.92s total)
 const PHASE_GLIDE_MS = 560;
 const PHASE_WHIP_MS = 700;
 const PHASE_HOLD_MS = 180;
-const PHASE_FACE_MS = 380;
-const PHASE_DIVE_MS = 440;
+const PHASE_FACE_MS = 480; // smooth easeInOutCubic settle onto monitor + controls -> 'playing'
 
 const T1 = PHASE_GLIDE_MS;
 const T2 = T1 + PHASE_WHIP_MS;
 const T3 = T2 + PHASE_HOLD_MS;
 const T4 = T3 + PHASE_FACE_MS;
-const T5 = T4 + PHASE_DIVE_MS;
+
+// Desktop vs mobile focus framing: keeps CRT (+ controls, + lower cabinet
+// on mobile) crisp through launch and window resize while playing.
+function computeFocusPose(vpW, vpH, boxCenter, boxSize, fovDeg) {
+  const vpAspect = vpW / Math.max(vpH, 1);
+  const isMobile = vpW < 640 || vpAspect < 0.85;
+  const offset = isMobile ? MOBILE_FOCUS_OFFSET : DESKTOP_FOCUS_OFFSET;
+  const phiRad = isMobile ? MOBILE_FOCUS_PHI_RAD : DESKTOP_FOCUS_PHI_RAD;
+  const focusH = boxSize.y * (isMobile ? MOBILE_FOCUS_H_RATIO : DESKTOP_FOCUS_H_RATIO);
+  const focusW = boxSize.z * (isMobile ? MOBILE_FOCUS_W_RATIO : DESKTOP_FOCUS_W_RATIO);
+
+  const target = new THREE.Vector3(
+    boxCenter.x + boxSize.x * offset.x,
+    boxCenter.y + boxSize.y * offset.y,
+    boxCenter.z + boxSize.z * offset.z,
+  );
+
+  const fovRad = (fovDeg * Math.PI) / 180;
+  const tanHalfVFov = Math.tan(fovRad / 2);
+  const tanHalfHFov = tanHalfVFov * Math.max(vpAspect, 0.25);
+
+  const fitH = focusH / (isMobile ? 0.82 : 0.78) / (2 * tanHalfVFov);
+  const fitW = focusW / (isMobile ? 0.88 : 0.78) / (2 * tanHalfHFov);
+  const radius = Math.max(fitH, fitW, 38); // safe clearance ahead of speaker/joystick
+
+  return { target, thetaRad: MONITOR_THETA_RAD, phiRad, radius, isMobile };
+}
 
 const easeOutExpo = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
 const easeInExpo = (t) => (t <= 0 ? 0 : Math.pow(2, 10 * t - 10));
@@ -69,17 +122,23 @@ function getSphericalFromCamera(camera, target) {
 }
 
 export default function ArcadeViewer() {
-  const navigate = useNavigate();
   const hostRef = useRef(null);
   const stageRef = useRef(null);
   const pointerDownPos = useRef(null);
   const animRafRef = useRef(null);
   const prevOverflowRef = useRef('');
-  const fadeRef = useRef(null);
   const engineRef = useRef(null);
   const isAnimatingRef = useRef(false);
+  const isPlayingRef = useRef(false);
 
-  const [phase, setPhase] = useState('idle'); // 'idle' | 'gliding' | 'whipping' | 'holding' | 'facing' | 'diving'
+  // Live Pac-Man-on-CRT engine (created once; drives the CanvasTexture HUD sync)
+  const pacRef = useRef(null);
+  if (pacRef.current === null) {
+    pacRef.current = createCrtPacMan((nextState) => setGameHud(nextState));
+  }
+
+  const [phase, setPhase] = useState('idle'); // 'idle' | 'gliding' | 'whipping' | 'holding' | 'facing' | 'playing'
+  const [gameHud, setGameHud] = useState(() => pacRef.current.getState());
 
   useEffect(() => {
     const img = new Image();
@@ -253,6 +312,7 @@ export default function ArcadeViewer() {
       );
       controls.update();
     };
+    state.frameIdleCamera = frameIdleCamera;
 
     frameIdleCamera(width / height);
 
@@ -301,6 +361,52 @@ export default function ArcadeViewer() {
       state.root = root;
       state.loaded = true;
       scene.add(root);
+
+      // Live playable Pac-Man rendered directly on the 3D CRT glass quad
+      const pacGame = pacRef.current;
+      const crtWidth = state.boxSize.y * MONITOR_HEIGHT_RATIO * MONITOR_ASPECT;
+      const crtHeight = state.boxSize.y * MONITOR_HEIGHT_RATIO;
+      const crtNormal = new THREE.Vector3(CRT_NORMAL.x, CRT_NORMAL.y, CRT_NORMAL.z).normalize();
+      const crtCenter = new THREE.Vector3(
+        state.boxCenter.x + state.boxSize.x * MONITOR_TARGET_OFFSET.x,
+        state.boxCenter.y + state.boxSize.y * MONITOR_TARGET_OFFSET.y,
+        state.boxCenter.z + state.boxSize.z * MONITOR_TARGET_OFFSET.z,
+      );
+
+      const screenTexture = new THREE.CanvasTexture(pacGame.canvas);
+      screenTexture.colorSpace = THREE.SRGBColorSpace;
+      screenTexture.minFilter = THREE.LinearFilter;
+      screenTexture.magFilter = THREE.LinearFilter;
+      screenTexture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
+
+      const screenGeo = new THREE.PlaneGeometry(crtWidth * 0.96, crtHeight * 0.96);
+      const screenMat = new THREE.MeshBasicMaterial({
+        map: screenTexture,
+        toneMapped: false,
+      });
+      // Prevent OutlineEffect from drawing a thick black rectangle around the glowing CRT screen
+      screenMat.userData.outlineParameters = { visible: false };
+
+      const screenMesh = new THREE.Mesh(screenGeo, screenMat);
+      // PlaneGeometry's local +Z faces outward along crtNormal via lookAt
+      screenMesh.position.copy(crtCenter).addScaledVector(crtNormal, 0.35);
+      screenMesh.lookAt(
+        screenMesh.position.x + crtNormal.x,
+        screenMesh.position.y + crtNormal.y,
+        screenMesh.position.z + crtNormal.z,
+      );
+      screenMesh.name = 'crt_pacman_screen';
+      scene.add(screenMesh);
+
+      state.geometries.push(screenGeo);
+      state.materials.push(screenMat);
+      state.pacGame = pacGame;
+      state.screenTexture = screenTexture;
+      state.screenMesh = screenMesh;
+
+      pacGame.drawAttract();
+      screenTexture.needsUpdate = true;
+
       frameIdleCamera(camera.aspect);
       updateComicLights();
     });
@@ -310,6 +416,14 @@ export default function ArcadeViewer() {
       state.renderRaf = requestAnimationFrame(renderLoop);
       if (!isAnimatingRef.current) {
         controls.update();
+      }
+      // Advance the CRT Pac-Man sim (only simulates while playing) and
+      // upload the canvas to the 3D monitor texture when it changed
+      if (state.pacGame && state.screenTexture) {
+        const shouldTick = isPlayingRef.current;
+        if (state.pacGame.update(performance.now(), shouldTick)) {
+          state.screenTexture.needsUpdate = true;
+        }
       }
       updateComicLights();
       effect.render(scene, camera);
@@ -356,6 +470,13 @@ export default function ArcadeViewer() {
       for (const geo of state.geometries) {
         geo.dispose();
       }
+      if (state.screenTexture) {
+        state.screenTexture.dispose();
+        state.screenTexture = null;
+      }
+      if (pacRef.current) {
+        pacRef.current.dispose();
+      }
       if (renderer.domElement.parentNode === host) {
         host.removeChild(renderer.domElement);
       }
@@ -365,18 +486,175 @@ export default function ArcadeViewer() {
     };
   }, []);
 
+  const touchScreenTexture = () => {
+    const engine = engineRef.current;
+    if (engine && engine.screenTexture) {
+      engine.screenTexture.needsUpdate = true;
+    }
+  };
+
+  // Reduced-motion path: jump straight to the focused playable pose
+  const jumpToPlayingPose = useCallback(() => {
+    const engine = engineRef.current;
+    const stageEl = stageRef.current;
+    if (!engine || !stageEl || !engine.loaded) return false;
+
+    const { renderer, camera, controls, boxCenter, boxSize } = engine;
+    const vpW = window.innerWidth;
+    const vpH = window.innerHeight;
+
+    prevOverflowRef.current = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    stageEl.style.position = 'fixed';
+    stageEl.style.zIndex = '90';
+    stageEl.style.top = '0px';
+    stageEl.style.left = '0px';
+    stageEl.style.width = '100vw';
+    stageEl.style.height = '100dvh';
+    stageEl.style.transformOrigin = '50% 50%';
+    stageEl.style.willChange = 'transform';
+    stageEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
+
+    camera.aspect = vpW / Math.max(vpH, 1);
+    camera.updateProjectionMatrix();
+    renderer.setSize(vpW, vpH, false);
+
+    const pose = computeFocusPose(vpW, vpH, boxCenter, boxSize, camera.fov);
+    controls.target.copy(pose.target);
+    setCameraFromSpherical(camera, pose.target, pose.thetaRad, pose.phiRad, pose.radius, camera.fov);
+    controls.enabled = false;
+    isPlayingRef.current = true;
+    setPhase('playing');
+    return true;
+  }, []);
+
+  const exitArcade = useCallback(() => {
+    if (animRafRef.current !== null) {
+      cancelAnimationFrame(animRafRef.current);
+      animRafRef.current = null;
+    }
+
+    const pac = pacRef.current;
+    if (pac && pac.getState().status === 'playing') {
+      pac.togglePause();
+    }
+
+    isAnimatingRef.current = false;
+    isPlayingRef.current = false;
+    setPhase('idle');
+
+    const stageEl = stageRef.current;
+    if (stageEl) {
+      ['position', 'zIndex', 'top', 'left', 'width', 'height', 'transformOrigin', 'willChange', 'transform'].forEach(
+        (prop) => {
+          stageEl.style[prop] = '';
+        },
+      );
+    }
+
+    document.body.style.overflow = prevOverflowRef.current;
+
+    const engine = engineRef.current;
+    const host = hostRef.current;
+    if (engine && host) {
+      const w = Math.max(host.clientWidth, 1);
+      const h = Math.max(host.clientHeight, 1);
+      engine.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      engine.renderer.setSize(w, h, false);
+      engine.camera.aspect = w / h;
+      engine.camera.updateProjectionMatrix();
+      if (typeof engine.frameIdleCamera === 'function') {
+        engine.frameIdleCamera(w / h);
+      }
+      engine.controls.enabled = true;
+    }
+
+    if (pac) {
+      pac.drawAttract();
+      setGameHud(pac.getState());
+    }
+    if (engine && engine.screenTexture) {
+      engine.screenTexture.needsUpdate = true;
+    }
+  }, []);
+
+  // Keyboard controls — active ONLY while playing on the 3D CRT
+  useEffect(() => {
+    if (phase !== 'playing') return undefined;
+
+    const onKeyDown = (e) => {
+      const pac = pacRef.current;
+      if (!pac) return;
+      const key = e.key.toLowerCase();
+
+      if (key === 'arrowup' || key === 'w') {
+        e.preventDefault();
+        pac.queueDirection('up');
+      } else if (key === 'arrowdown' || key === 's') {
+        e.preventDefault();
+        pac.queueDirection('down');
+      } else if (key === 'arrowleft' || key === 'a') {
+        e.preventDefault();
+        pac.queueDirection('left');
+      } else if (key === 'arrowright' || key === 'd') {
+        e.preventDefault();
+        pac.queueDirection('right');
+      } else if (key === 'p') {
+        pac.togglePause();
+      } else if (key === 'enter' || key === ' ') {
+        e.preventDefault();
+        pac.handleActionKey();
+      } else if (key === 'escape') {
+        exitArcade();
+        return;
+      }
+      touchScreenTexture();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [phase, exitArcade]);
+
+  // Keep desktop/mobile focus framing crisp when the viewport changes mid-game
+  useEffect(() => {
+    if (phase !== 'playing') return undefined;
+
+    const onResize = () => {
+      const engine = engineRef.current;
+      if (!engine || !engine.loaded) return;
+      const vpW = window.innerWidth;
+      const vpH = window.innerHeight;
+      engine.renderer.setSize(vpW, vpH, false);
+      engine.camera.aspect = vpW / Math.max(vpH, 1);
+      engine.camera.updateProjectionMatrix();
+      const pose = computeFocusPose(vpW, vpH, engine.boxCenter, engine.boxSize, engine.camera.fov);
+      engine.controls.target.copy(pose.target);
+      setCameraFromSpherical(
+        engine.camera,
+        pose.target,
+        pose.thetaRad,
+        pose.phiRad,
+        pose.radius,
+        engine.camera.fov,
+      );
+    };
+
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [phase]);
+
   const launchArcade = () => {
     if (isAnimatingRef.current || phase !== 'idle') return;
 
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      navigate('/arcade', { state: { fromCabinet: true } });
+      jumpToPlayingPose();
       return;
     }
 
     const engine = engineRef.current;
     const stageEl = stageRef.current;
     if (!engine || !stageEl || !engine.loaded) {
-      navigate('/arcade', { state: { fromCabinet: true } });
       return;
     }
 
@@ -421,12 +699,6 @@ export default function ArcadeViewer() {
       boxCenter.y + boxSize.y * 0.06,
       boxCenter.z,
     );
-    const crtTarget = new THREE.Vector3(
-      boxCenter.x + boxSize.x * MONITOR_TARGET_OFFSET.x,
-      boxCenter.y + boxSize.y * MONITOR_TARGET_OFFSET.y,
-      boxCenter.z + boxSize.z * MONITOR_TARGET_OFFSET.z,
-    );
-
     const fovRad = (startFov * Math.PI) / 180;
     const tanHalfVFov = Math.tan(fovRad / 2);
     const tanHalfHFov = tanHalfVFov * vpAspect;
@@ -436,15 +708,9 @@ export default function ArcadeViewer() {
     const heroFitW = Math.max(boxSize.x, boxSize.z) / (isMobileVp ? 0.76 : 0.84) / (2 * tanHalfHFov);
     const heroRadius = Math.max(heroFitH, heroFitW);
 
-    const crtHeight = Math.max(boxSize.y * MONITOR_HEIGHT_RATIO, 1);
-    const crtWidth = crtHeight * MONITOR_ASPECT;
-    const crtFitH = crtHeight / 0.72 / (2 * tanHalfVFov);
-    const crtFitW = crtWidth / 0.88 / (2 * tanHalfHFov);
-    const frameRadius = Math.max(crtFitH, crtFitW);
-
-    // Stay strictly in front of single-sided glass & ~16m protruding speaker/joystick
-    const safeEndRadius = Math.max(crtHeight * 0.85, frameRadius * 0.45, 26);
-    const endFov = Math.max(20, Math.min(startFov, 24));
+    // Final focus: desktop frames monitor + control panel; mobile also
+    // exposes the lower cabinet/coin door behind the touch D-pad
+    const focusPose = computeFocusPose(vpW, vpH, boxCenter, boxSize, startFov);
 
     const tempTarget = new THREE.Vector3();
 
@@ -509,52 +775,44 @@ export default function ArcadeViewer() {
         setPhaseIfChanged('facing');
         stageEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
 
-        tempTarget.lerpVectors(heroTarget, crtTarget, t);
+        tempTarget.lerpVectors(heroTarget, focusPose.target, t);
         setCameraFromSpherical(
           camera,
           tempTarget,
-          lerp(HERO_THETA_RAD, MONITOR_THETA_RAD, t),
-          lerp(HERO_PHI_RAD, MONITOR_PHI_RAD, t),
-          lerp(heroRadius, frameRadius, t),
+          lerp(HERO_THETA_RAD, focusPose.thetaRad, t),
+          lerp(HERO_PHI_RAD, focusPose.phiRad, t),
+          lerp(heroRadius, focusPose.radius, t),
           startFov,
         );
         animRafRef.current = requestAnimationFrame(tick);
         return;
       }
 
-      if (elapsed < T5) {
-        const rawT = (elapsed - T4) / PHASE_DIVE_MS;
-        const tDive = easeInExpo(rawT);
-        setPhaseIfChanged('diving');
-
-        stageEl.style.transform = `translate3d(0, 0, 0) scale(${1 + tDive * 0.72})`;
-
-        if (fadeRef.current) {
-          fadeRef.current.style.opacity = String(Math.max(0, (rawT - 0.3) / 0.7));
-        }
-
-        setCameraFromSpherical(
-          camera,
-          crtTarget,
-          MONITOR_THETA_RAD,
-          MONITOR_PHI_RAD,
-          lerp(frameRadius, safeEndRadius, tDive),
-          lerp(startFov, endFov, easeInExpo(Math.min(1, rawT * 0.9))),
-        );
-        animRafRef.current = requestAnimationFrame(tick);
-        return;
-      }
-
-      setCameraFromSpherical(camera, crtTarget, MONITOR_THETA_RAD, MONITOR_PHI_RAD, safeEndRadius, endFov);
+      // Done: locked onto the focused monitor + controls — Pac-Man is now
+      // live and playable right on the 3D CRT (no cover fade, no navigate)
+      setCameraFromSpherical(
+        camera,
+        focusPose.target,
+        focusPose.thetaRad,
+        focusPose.phiRad,
+        focusPose.radius,
+        startFov,
+      );
+      controls.target.copy(focusPose.target);
+      stageEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
       animRafRef.current = null;
-      navigate('/arcade', { state: { fromCabinet: true } });
+      isAnimatingRef.current = false;
+      isPlayingRef.current = true;
+      controls.enabled = false;
+      setPhase('playing');
     };
 
     animRafRef.current = requestAnimationFrame(tick);
   };
 
   const handlePointerDown = (e) => {
-    if (phase !== 'idle' || e.button !== 0) return;
+    if (e.button !== 0) return;
+    if (phase !== 'idle' && phase !== 'playing') return;
     pointerDownPos.current = { x: e.clientX, y: e.clientY };
   };
 
@@ -563,13 +821,28 @@ export default function ArcadeViewer() {
     const dx = e.clientX - pointerDownPos.current.x;
     const dy = e.clientY - pointerDownPos.current.y;
     pointerDownPos.current = null;
-    if (Math.hypot(dx, dy) < 8) {
-      launchArcade();
+    if (Math.hypot(dx, dy) >= 8) return;
+    if (phase === 'playing') {
+      // Clicking the glowing CRT starts / resumes / restarts Pac-Man
+      if (gameHud.status !== 'playing') {
+        pacRef.current.handleActionKey();
+        touchScreenTexture();
+      }
+      return;
     }
+    launchArcade();
   };
 
   const isAnimating = phase !== 'idle';
   const showWavyPop = phase === 'whipping' || phase === 'holding';
+  const startLabel =
+    gameHud.status === 'paused'
+      ? 'Resume'
+      : gameHud.status === 'gameover'
+        ? 'Retry'
+        : gameHud.status === 'levelup'
+          ? 'Next Level'
+          : 'Start';
 
   return (
     <div className="relative flex h-[380px] w-full flex-col items-center justify-center sm:h-[520px] lg:h-[580px]">
@@ -715,17 +988,186 @@ export default function ArcadeViewer() {
               </div>
             )}
 
-            <div
-              ref={fadeRef}
-              className="pointer-events-none fixed inset-0 z-[100]"
-              style={{
-                position: 'fixed',
-                zIndex: 100,
-                opacity: 0,
-                backgroundColor: '#101326',
-              }}
-              aria-hidden="true"
-            />
+            {phase === 'playing' && (
+              <div
+                className="pointer-events-none fixed inset-0 z-[95]"
+                style={{ position: 'fixed', zIndex: 95 }}
+              >
+                {/* Top bar: Exit (left) + SFX / Pause / Reset icons (right) */}
+                <div className="absolute left-0 right-0 top-0 flex items-start justify-between gap-2 p-3 sm:p-4">
+                  <button
+                    type="button"
+                    onClick={exitArcade}
+                    className="comic-border comic-shadow-sm comic-press pointer-events-auto inline-flex items-center gap-1.5 rounded-lg bg-popPink px-3 py-2 font-pixel text-[9px] uppercase text-white"
+                    aria-label="Exit cabinet"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    Exit Cabinet
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pacRef.current.setSoundEnabled(!gameHud.soundOn);
+                        touchScreenTexture();
+                      }}
+                      className="comic-border comic-shadow-sm pointer-events-auto inline-flex h-9 w-9 items-center justify-center rounded-lg bg-paper text-ink"
+                      aria-label={gameHud.soundOn ? 'Mute sound' : 'Enable sound'}
+                    >
+                      {gameHud.soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pacRef.current.togglePause();
+                        touchScreenTexture();
+                      }}
+                      className="comic-border comic-shadow-sm pointer-events-auto inline-flex h-9 w-9 items-center justify-center rounded-lg bg-popCyan text-ink"
+                      aria-label={gameHud.status === 'paused' ? 'Resume game' : 'Pause game'}
+                    >
+                      {gameHud.status === 'paused' ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pacRef.current.startNewGame();
+                        touchScreenTexture();
+                      }}
+                      className="comic-border comic-shadow-sm pointer-events-auto inline-flex h-9 w-9 items-center justify-center rounded-lg bg-popYellow text-ink"
+                      aria-label="Reset game"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Desktop bottom hint pill */}
+                <div className="absolute bottom-4 left-1/2 hidden -translate-x-1/2 items-center gap-3 rounded-full border-2 border-ink bg-ink/85 px-4 py-2 sm:flex">
+                  <span className="font-mono text-[11px] font-bold text-white">
+                    Arrow Keys / WASD · P = Pause · Esc = Exit
+                  </span>
+                  {gameHud.status !== 'playing' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pacRef.current.handleActionKey();
+                        touchScreenTexture();
+                      }}
+                      className="comic-border comic-shadow-sm comic-press pointer-events-auto inline-flex items-center gap-1.5 rounded-lg bg-popYellow px-3 py-1.5 font-pixel text-[9px] uppercase text-ink"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-ink" />
+                      {startLabel}
+                    </button>
+                  )}
+                </div>
+
+                {/* Mobile touch controls over the exposed lower cabinet */}
+                <div className="absolute bottom-3 left-0 right-0 flex flex-col items-center gap-2 sm:hidden">
+                  {gameHud.status !== 'playing' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pacRef.current.handleActionKey();
+                        touchScreenTexture();
+                      }}
+                      className="comic-border comic-shadow-sm comic-press pointer-events-auto inline-flex items-center gap-1.5 rounded-lg bg-popYellow px-4 py-2 font-pixel text-[10px] uppercase text-ink"
+                    >
+                      <Play className="h-4 w-4 fill-ink" />
+                      {startLabel}
+                    </button>
+                  )}
+                  <div className="flex items-center gap-3">
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <div />
+                      <button
+                        type="button"
+                        aria-label="Move Up"
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          pacRef.current.queueDirection('up');
+                          touchScreenTexture();
+                        }}
+                        className="comic-border comic-shadow-sm pointer-events-auto flex h-12 w-12 touch-none items-center justify-center rounded-lg bg-popYellow text-ink active:translate-y-0.5"
+                      >
+                        <ArrowUp className="h-5 w-5" />
+                      </button>
+                      <div />
+                      <button
+                        type="button"
+                        aria-label="Move Left"
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          pacRef.current.queueDirection('left');
+                          touchScreenTexture();
+                        }}
+                        className="comic-border comic-shadow-sm pointer-events-auto flex h-12 w-12 touch-none items-center justify-center rounded-lg bg-popYellow text-ink active:translate-y-0.5"
+                      >
+                        <ArrowLeft className="h-5 w-5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Move Down"
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          pacRef.current.queueDirection('down');
+                          touchScreenTexture();
+                        }}
+                        className="comic-border comic-shadow-sm pointer-events-auto flex h-12 w-12 touch-none items-center justify-center rounded-lg bg-popYellow text-ink active:translate-y-0.5"
+                      >
+                        <ArrowDown className="h-5 w-5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Move Right"
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          pacRef.current.queueDirection('right');
+                          touchScreenTexture();
+                        }}
+                        className="comic-border comic-shadow-sm pointer-events-auto flex h-12 w-12 touch-none items-center justify-center rounded-lg bg-popYellow text-ink active:translate-y-0.5"
+                      >
+                        <ArrowRight className="h-5 w-5" />
+                      </button>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pacRef.current.setSoundEnabled(!gameHud.soundOn);
+                          touchScreenTexture();
+                        }}
+                        className="comic-border comic-shadow-sm pointer-events-auto inline-flex items-center justify-center rounded-md bg-paper px-2.5 py-1.5 font-mono text-[10px] font-bold text-ink"
+                        aria-label={gameHud.soundOn ? 'Mute sound' : 'Enable sound'}
+                      >
+                        {gameHud.soundOn ? 'SFX ON' : 'MUTED'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pacRef.current.togglePause();
+                          touchScreenTexture();
+                        }}
+                        className="comic-border comic-shadow-sm pointer-events-auto inline-flex items-center justify-center rounded-md bg-popCyan px-2.5 py-1.5 font-mono text-[10px] font-bold text-ink"
+                        aria-label={gameHud.status === 'paused' ? 'Resume game' : 'Pause game'}
+                      >
+                        {gameHud.status === 'paused' ? 'RESUME' : 'PAUSE'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pacRef.current.startNewGame();
+                          touchScreenTexture();
+                        }}
+                        className="comic-border comic-shadow-sm pointer-events-auto inline-flex items-center justify-center rounded-md bg-popYellow px-2.5 py-1.5 font-mono text-[10px] font-bold text-ink"
+                        aria-label="Reset game"
+                      >
+                        RESET
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </>,
           document.body,
         )}
