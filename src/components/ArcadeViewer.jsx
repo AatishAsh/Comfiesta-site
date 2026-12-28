@@ -673,12 +673,12 @@ export default function ArcadeViewer() {
     setPhase('exiting');
 
     const tempTarget = new THREE.Vector3();
-    // Compressed retrace of the entrance beats (480ms total, no whip):
-    // segment 1 reverses FACE (focus -> hero), segment 2 reverses GLIDE
-    // (fullscreen center -> hero slot, camera -> idle), both eased with
-    // the same easeInOutCubic as their entrance counterparts.
-    const PHASE_EXIT_FACE_MS = 200;
-    const PHASE_EXIT_GLIDE_MS = 280;
+    // Retrace of the entrance beats with IDENTICAL timing/easing (no whip):
+    // segment 1 reverses FACE (480ms easeInOutCubic, focus -> hero),
+    // segment 2 reverses GLIDE (560ms easeInOutCubic, fullscreen center
+    // -> hero slot, camera -> idle) — same durations + curves as entrance.
+    const PHASE_EXIT_FACE_MS = PHASE_FACE_MS; // 480ms, easeInOutCubic
+    const PHASE_EXIT_GLIDE_MS = PHASE_GLIDE_MS; // 560ms, easeInOutCubic
     const PHASE_EXIT_TOTAL_MS = PHASE_EXIT_FACE_MS + PHASE_EXIT_GLIDE_MS;
     const startTime = performance.now();
 
