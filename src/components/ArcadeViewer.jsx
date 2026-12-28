@@ -649,12 +649,10 @@ export default function ArcadeViewer() {
       (isMobileVpNow ? 0.76 : 0.84) /
       (2 * heroTanHalfH);
     const heroRadius = Math.max(heroFitH, heroFitW);
-    // Idle theta on the same +360° branch as the hero pose (405° -> 425°),
-    // plus one full turn: the stepped rotation spins 405° -> 785° (which
-    // lands exactly on the idle direction, 65°) so the turn is unmistakable
-    // while the start/end directions themselves stay constant.
-    const idleThetaLong = IDLE_THETA_RAD + Math.PI * 2;
-    const idleThetaSpinEnd = idleThetaLong + Math.PI * 2;
+    // Exit rotation runs the OTHER direction (decreasing theta): hero
+    // 405° swings back/down to the idle 65° (−340°) — a near-full turn
+    // landing exactly on the idle direction, applied with inertia lag
+    // below (back moves first, front catches up).
 
     // Idle radius for the slot aspect (mirrors frameIdleCamera's framing)
     const slotAspect = slotRect.width / Math.max(slotRect.height, 1);
@@ -720,22 +718,22 @@ export default function ArcadeViewer() {
       }
 
       if (elapsed < PHASE_EXIT_TOTAL_MS) {
-        // Reverse GLIDE: stage shrinks/moves back into the hero slot while
-        // the camera settles hero -> idle. Theta does NOT blend linearly:
-        // it holds the hero angle, performs one full smoothstepped turn
-        // (+380°, landing exactly on the idle direction) through the
-        // middle of the glide, then holds — a stepped rotation while
-        // translating back into place, endpoints visually constant.
+        // Reverse GLIDE with inertia-of-rest lag: the BACK of the move
+        // (stage shrink/translate, radius, target — dragged from behind)
+        // starts immediately, while theta (the FRONT direction) holds,
+        // then swings around exponentially in the opposite direction
+        // (405° -> 65°) catching up by the end — like the cabinet being
+        // pulled back by its rear and its facing rotating after it.
         const rawT = (elapsed - PHASE_EXIT_FACE_MS) / PHASE_EXIT_GLIDE_MS;
         const t = easeInOutCubic(rawT);
-        const stepWindow = Math.min(1, Math.max(0, (rawT - 0.2) / 0.6)); // 0 until 20%, 1 after 80%
-        const thetaStep = stepWindow * stepWindow * (3 - 2 * stepWindow); // smoothstep
+        const lagWindow = Math.min(1, Math.max(0, (rawT - 0.35) / 0.65)); // rotation starts at 35% of glide
+        const thetaStep = easeOutExpo(lagWindow); // exponential catch-up
         stageEl.style.transform = `translate3d(${lerp(0, endTx, t)}px, ${lerp(0, endTy, t)}px, 0) scale(${lerp(1, endScale, t)})`;
         tempTarget.lerpVectors(heroTarget, boxCenter, t);
         setCameraFromSpherical(
           camera,
           tempTarget,
-          lerp(HERO_THETA_RAD, idleThetaSpinEnd, thetaStep),
+          lerp(HERO_THETA_RAD, IDLE_THETA_RAD, thetaStep),
           lerp(HERO_PHI_RAD, IDLE_PHI_RAD, t),
           lerp(heroRadius, idleRadius, t),
           lerp(startFov, DEFAULT_FOV_DEG, t),
