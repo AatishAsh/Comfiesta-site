@@ -1070,10 +1070,12 @@ export default function ArcadeViewer() {
                   )}
                 </div>
 
-                {/* Mobile touch controls at the TOP (below the top bar, clear
-                    spacing): big pixel-arrow D-pad; SFX/Pause/Reset live in
-                    the top-right pixel-icon buttons above (no side stack). */}
-                <div className="absolute left-0 right-0 top-[76px] flex flex-col items-center gap-3 sm:hidden">
+                {/* Mobile touch controls at the BOTTOM, raised high enough
+                    (12dvh off the bottom edge) to stay in comfortable thumb
+                    reach without overlapping the cabinet's control panel:
+                    big pixel-arrow D-pad; SFX/Pause/Reset live in the
+                    top-right pixel-icon buttons (no side stack). */}
+                <div className="absolute bottom-[12dvh] left-0 right-0 flex flex-col items-center gap-3 sm:hidden">
                   {gameHud.status !== 'playing' && (
                     <button
                       type="button"
