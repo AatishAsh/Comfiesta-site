@@ -117,6 +117,7 @@ export default function ArcadeViewer() {
   const pointerDownPos = useRef(null);
   const animRafRef = useRef(null);
   const prevOverflowRef = useRef('');
+  const backdropRef = useRef(null);
   const mobileScreenRef = useRef(null);
   const engineRef = useRef(null);
   const isAnimatingRef = useRef(false);
@@ -532,16 +533,10 @@ export default function ArcadeViewer() {
     return true;
   }, []);
 
-  const exitArcade = useCallback(() => {
-    if (animRafRef.current !== null) {
-      cancelAnimationFrame(animRafRef.current);
-      animRafRef.current = null;
-    }
-
+  // Instant cleanup shared by the animated exit's final frame and the
+  // reduced-motion / unavailable-engine fallbacks
+  const finishExitArcade = () => {
     const pac = pacRef.current;
-    if (pac && pac.getState().status === 'playing') {
-      pac.togglePause();
-    }
 
     isAnimatingRef.current = false;
     isPlayingRef.current = false;
@@ -554,6 +549,11 @@ export default function ArcadeViewer() {
           stageEl.style[prop] = '';
         },
       );
+    }
+
+    if (backdropRef.current) {
+      backdropRef.current.style.animation = '';
+      backdropRef.current.style.opacity = '';
     }
 
     document.body.style.overflow = prevOverflowRef.current;
@@ -580,6 +580,114 @@ export default function ArcadeViewer() {
     if (engine && engine.screenTexture) {
       engine.screenTexture.needsUpdate = true;
     }
+  };
+
+  // Short out-animation: shrink the fullscreen stage back into its hero
+  // slot while the camera glides back to the idle pose and the backdrop
+  // fades — a quick 240ms reverse of the takeover, no hard cut.
+  const exitArcade = useCallback(() => {
+    if (animRafRef.current !== null) {
+      cancelAnimationFrame(animRafRef.current);
+      animRafRef.current = null;
+    }
+
+    const pac = pacRef.current;
+    if (pac && pac.getState().status === 'playing') {
+      pac.togglePause();
+    }
+
+    const engine = engineRef.current;
+    const stageEl = stageRef.current;
+    if (
+      !engine ||
+      !stageEl ||
+      !engine.loaded ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      finishExitArcade();
+      return;
+    }
+
+    const { camera, controls, boxCenter, boxSize } = engine;
+
+    // Hero slot the stage returns to (root placeholder stays in flow)
+    const slotRect = stageEl.parentElement
+      ? stageEl.parentElement.getBoundingClientRect()
+      : stageEl.getBoundingClientRect();
+    const vpW = window.innerWidth;
+    const vpH = window.innerHeight;
+    const endTx = slotRect.left + slotRect.width / 2 - vpW / 2;
+    const endTy = slotRect.top + slotRect.height / 2 - vpH / 2;
+    const endScale = Math.max(slotRect.height / Math.max(vpH, 1), 0.18);
+
+    const startTarget = controls.target.clone();
+    const startOrbit = getSphericalFromCamera(camera, startTarget);
+    const startFov = camera.fov;
+
+    // Idle radius for the slot aspect (mirrors frameIdleCamera's framing)
+    const slotAspect = slotRect.width / Math.max(slotRect.height, 1);
+    const idleFovRad = (DEFAULT_FOV_DEG * Math.PI) / 180;
+    const idleTanHalf = Math.tan(idleFovRad / 2);
+    const isMobileIdle = vpW < 640 || slotAspect < 0.85;
+    const idleFitH =
+      boxSize.y / (isMobileIdle ? 0.74 : 0.88) / (2 * idleTanHalf);
+    const idleFitW =
+      Math.max(boxSize.x, boxSize.z) /
+      (isMobileIdle ? 0.72 : 0.86) /
+      (2 * idleTanHalf * Math.max(slotAspect, 0.25));
+    const idleRadius = Math.max(idleFitH, idleFitW) * (isMobileIdle ? 1.04 : 0.96);
+
+    let thetaDelta = (IDLE_THETA_RAD - startOrbit.theta) % (Math.PI * 2);
+    if (thetaDelta > Math.PI) thetaDelta -= Math.PI * 2;
+    if (thetaDelta < -Math.PI) thetaDelta += Math.PI * 2;
+
+    const backdropEl = backdropRef.current;
+    if (backdropEl) {
+      // CSS entrance animation fills forwards and would override inline
+      // opacity — disable it so the JS-driven fade-out controls opacity
+      backdropEl.style.animation = 'none';
+      backdropEl.style.opacity = '1';
+    }
+
+    isPlayingRef.current = false;
+    isAnimatingRef.current = true;
+    controls.enabled = false;
+    setPhase('exiting');
+
+    const tempTarget = new THREE.Vector3();
+    const PHASE_EXIT_MS = 240;
+    const startTime = performance.now();
+
+    const tick = (now) => {
+      const rawT = Math.min(1, (now - startTime) / PHASE_EXIT_MS);
+      const t = easeInOutCubic(rawT);
+
+      stageEl.style.transform = `translate3d(${lerp(0, endTx, t)}px, ${lerp(0, endTy, t)}px, 0) scale(${lerp(1, endScale, t)})`;
+      if (backdropEl) {
+        backdropEl.style.opacity = String(1 - t);
+      }
+
+      tempTarget.lerpVectors(startTarget, boxCenter, t);
+      setCameraFromSpherical(
+        camera,
+        tempTarget,
+        startOrbit.theta + thetaDelta * t,
+        lerp(startOrbit.phi, IDLE_PHI_RAD, t),
+        lerp(startOrbit.radius, idleRadius, t),
+        lerp(startFov, DEFAULT_FOV_DEG, t),
+      );
+
+      if (rawT < 1) {
+        animRafRef.current = requestAnimationFrame(tick);
+        return;
+      }
+
+      animRafRef.current = null;
+      finishExitArcade();
+    };
+
+    animRafRef.current = requestAnimationFrame(tick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Keyboard controls — active ONLY while playing on the 3D CRT
@@ -894,14 +1002,16 @@ export default function ArcadeViewer() {
         createPortal(
           <>
             <div
+              ref={backdropRef}
               className="fx-bg-fade pointer-events-none fixed inset-0 z-[80] overflow-hidden"
               style={{
                 position: 'fixed',
                 zIndex: 80,
                 background:
                   'radial-gradient(circle at 50% 50%, rgba(155,93,229,0.72) 0%, rgba(255,59,154,0.46) 46%, rgba(16,19,38,0.92) 92%)',
-                backdropFilter: 'blur(5px)',
-                WebkitBackdropFilter: 'blur(5px)',
+                // No backdrop-filter blur: fullscreen blur repainting behind
+                // the animated WebGL canvas is a major mobile lag source;
+                // the chromatic gradients alone carry the look.
               }}
               aria-hidden="true"
             >
@@ -1007,7 +1117,7 @@ export default function ArcadeViewer() {
                 {/* Mobile only: enlarged 2D game screen (mirrors the CRT
                     canvas every frame) — bigger to play than the 3D texture,
                     no need to zoom the cabinet itself in */}
-                <div className="absolute left-1/2 top-[11dvh] aspect-[640/512] w-[94vw] max-w-[480px] -translate-x-1/2 overflow-hidden rounded-xl border-2 border-white/25 bg-[#050712] shadow-[0_0_18px_rgba(0,0,0,0.45)] sm:hidden">
+                <div className="animate-mobile-screen-in absolute left-1/2 top-[11dvh] aspect-[640/512] w-[94vw] max-w-[480px] -translate-x-1/2 overflow-hidden rounded-xl border-2 border-white/25 bg-[#050712] shadow-[0_0_18px_rgba(0,0,0,0.45)] sm:hidden">
                   <canvas
                     ref={mobileScreenRef}
                     width={640}
@@ -1079,24 +1189,13 @@ export default function ArcadeViewer() {
                   </div>
                 </div>
 
-                {/* Desktop bottom hint pill — no Start/Resume/Retry button:
-                    clicking/tapping anywhere (or Enter/Space) acts, so any
-                    non-playing state just prints what a click will do */}
+                {/* Desktop bottom hint pill — no Start/Resume/Retry button
+                    and no external tap bubble: what to press lives inside
+                    the game canvas itself (PRESS START etc.) */}
                 <div className="absolute bottom-4 left-1/2 hidden -translate-x-1/2 items-center gap-3 rounded-full border-2 border-ink bg-ink/85 px-4 py-2 sm:flex">
                   <span className="font-mono text-[11px] font-bold text-white">
                     Arrow Keys / WASD · P = Pause · Esc = Exit
                   </span>
-                  {gameHud.status !== 'playing' && (
-                    <span className="animate-blink-step font-pixel text-[9px] uppercase text-popYellow">
-                      {gameHud.status === 'gameover'
-                        ? 'Click to Retry'
-                        : gameHud.status === 'paused'
-                          ? 'Click to Resume'
-                          : gameHud.status === 'levelup'
-                            ? 'Click to Continue'
-                            : 'Click to Start'}
-                    </span>
-                  )}
                 </div>
 
                 {/* Mobile touch controls at the BOTTOM, raised (16dvh) into
@@ -1106,17 +1205,8 @@ export default function ArcadeViewer() {
                     the stage handlers in 'playing'); SFX/Pause/Reset live
                     in the top-right pixel-icon buttons (no side stack). */}
                 <div className="absolute bottom-[16dvh] left-0 right-0 flex flex-col items-center gap-4 sm:hidden">
-                  {gameHud.status !== 'playing' && (
-                    <span className="animate-blink-step rounded-full border-2 border-white/25 bg-ink/70 px-4 py-1.5 font-pixel text-[10px] uppercase text-white">
-                      {gameHud.status === 'gameover'
-                        ? 'Tap to Retry'
-                        : gameHud.status === 'paused'
-                          ? 'Tap to Resume'
-                          : gameHud.status === 'levelup'
-                            ? 'Tap to Continue'
-                            : 'Tap to Start'}
-                    </span>
-                  )}
+                  {/* No tap bubble/button here — TAP TO START/RETRY/etc is
+                      printed inside the enlarged game screen canvas */}
                   <div className="grid grid-cols-3 gap-4">
                     <div />
                     <button

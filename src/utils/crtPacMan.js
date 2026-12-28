@@ -448,8 +448,18 @@ export function createCrtPacMan(onStateChange) {
     ctx.textAlign = 'left';
   }
 
+  // Mobile (portrait/narrow) prompts read "TAP TO ..." inside the game
+  // canvas itself — no external HUD bubble needed, tap-anywhere acts.
+  function isTouchViewport() {
+    return (
+      typeof window !== 'undefined' &&
+      (window.innerWidth < 640 || window.innerWidth / Math.max(window.innerHeight, 1) < 0.85)
+    );
+  }
+
   function drawStatusOverlay(now) {
     if (g.status === 'playing') return;
+    const touch = isTouchViewport();
 
     const panelW = 348;
     const panelH = 156;
@@ -475,7 +485,7 @@ export function createCrtPacMan(onStateChange) {
       ctx.fillText('COMFIESTA 2026', CANVAS_W / 2, panelY + 84);
       if (blink) {
         ctx.fillStyle = '#00f0ff';
-        ctx.fillText('PRESS START', CANVAS_W / 2, panelY + 122);
+        ctx.fillText(touch ? 'TAP TO START' : 'PRESS START', CANVAS_W / 2, panelY + 122);
       }
     } else if (g.status === 'paused') {
       ctx.fillStyle = '#00f0ff';
@@ -483,7 +493,7 @@ export function createCrtPacMan(onStateChange) {
       ctx.fillText('PAUSED', CANVAS_W / 2, panelY + 66);
       ctx.font = CRT_FONT;
       ctx.fillStyle = '#ffffff';
-      ctx.fillText('PRESS P / ENTER', CANVAS_W / 2, panelY + 106);
+      ctx.fillText(touch ? 'TAP TO RESUME' : 'PRESS P / ENTER', CANVAS_W / 2, panelY + 106);
     } else if (g.status === 'gameover') {
       ctx.fillStyle = '#ff2a2a';
       ctx.font = 'bold 30px "Space Mono", monospace';
@@ -492,7 +502,7 @@ export function createCrtPacMan(onStateChange) {
       ctx.fillStyle = '#ffe600';
       ctx.fillText(`SCORE: ${g.score}`, CANVAS_W / 2, panelY + 92);
       ctx.fillStyle = '#00f0ff';
-      ctx.fillText('PRESS START', CANVAS_W / 2, panelY + 126);
+      ctx.fillText(touch ? 'TAP TO RETRY' : 'PRESS START', CANVAS_W / 2, panelY + 126);
     } else if (g.status === 'levelup') {
       ctx.fillStyle = '#22c55e';
       ctx.font = 'bold 28px "Space Mono", monospace';
@@ -501,7 +511,7 @@ export function createCrtPacMan(onStateChange) {
       ctx.fillStyle = '#ffe600';
       ctx.fillText('+500 BONUS', CANVAS_W / 2, panelY + 96);
       ctx.fillStyle = '#00f0ff';
-      ctx.fillText('PRESS ENTER', CANVAS_W / 2, panelY + 126);
+      ctx.fillText(touch ? 'TAP TO CONTINUE' : 'PRESS ENTER', CANVAS_W / 2, panelY + 126);
     }
     ctx.textAlign = 'left';
   }
