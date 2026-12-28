@@ -73,6 +73,7 @@ const EFFECT_SRC = {
   pow: './assets/effects/POW.png',
   pow1: './assets/effects/POW1.png',
   snap: './assets/effects/SNAP.png',
+  thwack: './assets/effects/THWACK.png',
 };
 
 /** Halftone comic-book onomatopoeia sticker from public/assets/effects with scroll-triggered slam */

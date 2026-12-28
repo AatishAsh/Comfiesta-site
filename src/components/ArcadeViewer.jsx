@@ -8,6 +8,7 @@ import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import { PixelCursorIcon } from './PixelDecor.jsx';
 import { createComicToonMaterial, createToonGradientMap } from '../utils/comicShader.js';
 import { createCrtPacMan } from '../utils/crtPacMan.js';
+import { playSfx, preloadSounds, unlockAudio } from '../utils/arcadeSounds.js';
 
 // Verified CRT glass geometry (see docs/ARCADE_MONITOR_GEOMETRY.md)
 const MONITOR_TARGET_OFFSET = { x: 0.1476, y: 0.2296, z: -0.0008 };
@@ -126,6 +127,7 @@ export default function ArcadeViewer() {
 
   // Live Pac-Man-on-CRT engine (created once; drives the CanvasTexture HUD sync)
   const pacRef = useRef(null);
+  const hasPlayedStartRef = useRef(false);
   if (pacRef.current === null) {
     pacRef.current = createCrtPacMan((nextState) => setGameHud(nextState));
   }
@@ -945,6 +947,14 @@ export default function ArcadeViewer() {
 
   const launchArcade = () => {
     if (isAnimatingRef.current || phase !== 'idle') return;
+
+    // Play the classic Pac-Man start music on the very first click on the cabinet
+    if (!hasPlayedStartRef.current) {
+      hasPlayedStartRef.current = true;
+      unlockAudio();
+      preloadSounds();
+      playSfx('start', { volume: 0.25, singleton: true });
+    }
 
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       jumpToPlayingPose();

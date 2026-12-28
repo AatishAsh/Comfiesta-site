@@ -303,8 +303,8 @@ export default function Home() {
           className="absolute -right-4 top-3 z-10 hidden w-32 rotate-12 md:block lg:w-40"
         />
         <ComicEffect
-          name="pow1"
-          className="absolute bottom-3 left-3 z-10 hidden w-24 -rotate-12 lg:block xl:w-28"
+          name="thwack"
+          className="absolute bottom-3 left-3 z-10 hidden w-28 -rotate-6 lg:block xl:w-32"
         />
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <ScrollReveal variant="up" className="mb-10 flex flex-wrap items-end justify-between gap-4">
@@ -463,8 +463,8 @@ export default function Home() {
         className="bg-halftone-cyan relative overflow-hidden border-b-4 border-ink py-16 sm:py-20"
       >
         <ComicEffect
-          name="pow1"
-          className="absolute right-6 top-4 z-10 hidden w-28 rotate-6 md:block lg:w-36"
+          name="thwack"
+          className="absolute right-6 top-4 z-10 hidden w-32 rotate-6 md:block lg:w-40"
         />
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <ScrollReveal variant="up" className="mb-10 flex flex-wrap items-end justify-between gap-4">

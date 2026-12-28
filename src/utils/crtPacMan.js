@@ -3,6 +3,17 @@
 // on the 3D arcade cabinet monitor. Rules/maze/colors mirror
 // src/components/PacManGame.jsx so the standalone /arcade route plays identically.
 
+import {
+  SFX_DURATION_MS,
+  isSoundEnabled,
+  playSfx,
+  playWaka,
+  preloadSounds,
+  stopAllSfx,
+  stopSfx,
+  unlockAudio,
+} from './arcadeSounds.js';
+
 const BASE_MAZE = [
   '###################',
   '#........#........#',
@@ -86,8 +97,7 @@ export function createCrtPacMan(onStateChange) {
   canvas.height = CANVAS_H;
   const ctx = canvas.getContext('2d');
 
-  let audioCtx = null;
-  let soundOn = true;
+  let soundOn = isSoundEnabled();
   let lastTime = null;
   let stepAccumulator = 0;
   let attractDrawn = false;
@@ -100,7 +110,10 @@ export function createCrtPacMan(onStateChange) {
     highScore: loadHighScore(),
     lives: 3,
     level: 1,
-    status: 'idle', // idle | playing | paused | gameover | levelup
+    status: 'idle', // idle | ready | playing | paused | dying | gameover | levelup
+    phaseTimer: 0,
+    phaseDuration: 0,
+    deathPopPlayed: false,
     frightenedTimer: 0,
     ghostCombo: 0,
     tick: 0,
@@ -128,36 +141,8 @@ export function createCrtPacMan(onStateChange) {
 
   function ensureAudio() {
     if (!soundOn) return;
-    try {
-      if (!audioCtx && typeof window !== 'undefined') {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) audioCtx = new AC();
-      }
-      if (audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume().catch(() => {});
-      }
-    } catch {
-      // Audio unavailable — game continues silently
-    }
-  }
-
-  function playBeep(freq, duration, type = 'square', gainVal = 0.04) {
-    if (!soundOn) return;
-    try {
-      if (!audioCtx) return;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-      gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + duration);
-    } catch {
-      // Audio context blocked or unavailable
-    }
+    unlockAudio();
+    preloadSounds(['eat_dot_0', 'eat_dot_1', 'eat_fruit', 'eat_ghost', 'death_0', 'start', 'intermission']);
   }
 
   function syncHighScore() {
@@ -186,27 +171,34 @@ export function createCrtPacMan(onStateChange) {
 
   function startNewGame() {
     ensureAudio();
+    stopAllSfx();
     g.maze = cloneMaze();
     g.pelletsLeft = countPellets(g.maze);
     g.score = 0;
     g.lives = 3;
     g.level = 1;
-    g.status = 'playing';
+    g.status = 'ready';
+    g.phaseDuration = SFX_DURATION_MS.start;
+    g.phaseTimer = SFX_DURATION_MS.start;
+    g.deathPopPlayed = false;
     g.tick = 0;
     stepAccumulator = 0;
     lastTime = null;
     lastDrawTime = null;
     resetPositions();
     emit();
-    playBeep(523, 0.1);
-    setTimeout(() => playBeep(659, 0.12), 110);
+    if (soundOn) playSfx('start', { volume: 0.25, singleton: true });
   }
 
   function startNextLevel() {
+    stopSfx('intermission');
     g.maze = cloneMaze();
     g.pelletsLeft = countPellets(g.maze);
     g.level += 1;
-    g.status = 'playing';
+    g.status = 'ready';
+    g.phaseDuration = 1600;
+    g.phaseTimer = 1600;
+    g.deathPopPlayed = false;
     stepAccumulator = 0;
     lastTime = null;
     lastDrawTime = null;
@@ -281,7 +273,7 @@ export function createCrtPacMan(onStateChange) {
       g.pelletsLeft -= 1;
       if (cell === '.') {
         g.score += 10;
-        playBeep(g.tick % 2 === 0 ? 440 : 520, 0.045, 'square', 0.025);
+        if (soundOn) playWaka(0.18);
       } else {
         g.score += 50;
         g.frightenedTimer = 42; // ticks (~6.5s)
@@ -292,7 +284,7 @@ export function createCrtPacMan(onStateChange) {
             gh.dir = opp[gh.dir] || gh.dir;
           }
         }
-        playBeep(220, 0.14, 'sawtooth', 0.05);
+        if (soundOn) playSfx('eat_fruit', { volume: 0.26 });
       }
       syncHighScore();
       emit();
@@ -302,8 +294,7 @@ export function createCrtPacMan(onStateChange) {
         syncHighScore();
         g.status = 'levelup';
         emit();
-        playBeep(587, 0.12);
-        setTimeout(() => playBeep(784, 0.18), 130);
+        if (soundOn) playSfx('intermission', { volume: 0.25 });
       }
     }
   }
@@ -387,15 +378,16 @@ export function createCrtPacMan(onStateChange) {
           gh.prevY = 9;
           gh.dir = 'up';
           gh.releaseDelay = 8;
-          playBeep(880, 0.14, 'triangle', 0.06);
+          if (soundOn) playSfx('eat_ghost', { volume: 0.3 });
         } else {
-          g.lives -= 1;
-          playBeep(160, 0.25, 'sawtooth', 0.06);
-          if (g.lives <= 0) {
-            g.status = 'gameover';
-          } else {
-            resetPositions();
-          }
+          // Freeze board and play authentic death sequence before respawn / gameover
+          g.status = 'dying';
+          g.phaseDuration = SFX_DURATION_MS.death_0 + SFX_DURATION_MS.death_1;
+          g.phaseTimer = g.phaseDuration;
+          g.deathPopPlayed = false;
+          stopSfx('start');
+          stopSfx('eat_fruit');
+          if (soundOn) playSfx('death_0', { volume: 0.28, singleton: true });
           emit();
           return;
         }
@@ -458,7 +450,7 @@ export function createCrtPacMan(onStateChange) {
   }
 
   function drawStatusOverlay(now) {
-    if (g.status === 'playing') return;
+    if (g.status === 'playing' || g.status === 'ready' || g.status === 'dying') return;
     const touch = isTouchViewport();
 
     const panelW = 348;
@@ -561,22 +553,36 @@ export function createCrtPacMan(onStateChange) {
       ctx.fillRect(0, 0, MAZE_W, MAZE_H);
     }
 
-    // Pac-Man (smoothly interpolated between tiles)
+    // Pac-Man (smoothly interpolated while playing, shrinking while dying)
     const pacPos = g.status === 'playing' ? lerpPos(g.pac, alpha) : g.pac;
     const px = pacPos.x * TILE + TILE / 2;
     const py = pacPos.y * TILE + TILE / 2;
-    const mouthOpen =
-      g.status === 'playing' ? 0.15 + Math.abs(Math.sin(now / 95)) * 0.55 : 0.35;
     const angle = DIRS[g.pac.dir].angle;
 
-    ctx.fillStyle = '#ffe600';
-    ctx.beginPath();
-    ctx.moveTo(px, py);
-    ctx.arc(px, py, TILE * 0.43, angle + mouthOpen, angle + Math.PI * 2 - mouthOpen);
-    ctx.closePath();
-    ctx.fill();
+    if (g.status === 'dying') {
+      const progress = Math.min(1, Math.max(0, 1 - g.phaseTimer / Math.max(1, g.phaseDuration)));
+      const dieMouth = 0.2 + progress * (Math.PI - 0.05);
+      if (progress < 0.96) {
+        ctx.fillStyle = '#ffe600';
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.arc(px, py, TILE * 0.43 * (1 - progress * 0.25), angle + dieMouth, angle + Math.PI * 2 - dieMouth);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else {
+      const mouthOpen =
+        g.status === 'playing' ? 0.15 + Math.abs(Math.sin(now / 95)) * 0.55 : 0.35;
+      ctx.fillStyle = '#ffe600';
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.arc(px, py, TILE * 0.43, angle + mouthOpen, angle + Math.PI * 2 - mouthOpen);
+      ctx.closePath();
+      ctx.fill();
+    }
 
-    // Ghosts
+    // Ghosts (hidden during death animation)
+    if (g.status !== 'dying') {
     for (const gh of g.ghosts) {
       const ghPos = g.status === 'playing' ? lerpPos(gh, alpha) : gh;
       const gx = ghPos.x * TILE + TILE / 2;
@@ -606,6 +612,20 @@ export function createCrtPacMan(onStateChange) {
       ctx.arc(gx - 4 + DIRS[gh.dir].x, gy - 3 + DIRS[gh.dir].y, 1.3, 0, Math.PI * 2);
       ctx.arc(gx + 4 + DIRS[gh.dir].x, gy - 3 + DIRS[gh.dir].y, 1.3, 0, Math.PI * 2);
       ctx.fill();
+    }
+    }
+
+    // Classic golden READY! prompt below ghost house during start/respawn music
+    if (g.status === 'ready') {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 14px "Space Mono", monospace';
+      ctx.fillStyle = '#050712';
+      ctx.fillRect(MAZE_W / 2 - 46, 11 * TILE + 2, 92, TILE - 4);
+      ctx.fillStyle = '#ffe600';
+      ctx.fillText('READY!', MAZE_W / 2, 11 * TILE + TILE / 2 + 1);
+      ctx.restore();
     }
 
     ctx.restore();
@@ -669,7 +689,35 @@ export function createCrtPacMan(onStateChange) {
     lastTime = now;
     const tickMs = Math.max(105, 165 - (g.level - 1) * 10);
 
-    if (g.status === 'playing') {
+    if (g.status === 'ready') {
+      stepAccumulator = 0;
+      g.phaseTimer -= dt;
+      if (g.phaseTimer <= 0) {
+        g.phaseTimer = 0;
+        g.status = 'playing';
+        emit();
+      }
+    } else if (g.status === 'dying') {
+      stepAccumulator = 0;
+      g.phaseTimer -= dt;
+      if (!g.deathPopPlayed && g.phaseTimer <= SFX_DURATION_MS.death_1) {
+        g.deathPopPlayed = true;
+        if (soundOn) playSfx('death_1', { volume: 0.28, singleton: true });
+      }
+      if (g.phaseTimer <= 0) {
+        g.phaseTimer = 0;
+        g.lives -= 1;
+        if (g.lives <= 0) {
+          g.status = 'gameover';
+        } else {
+          resetPositions();
+          g.status = 'ready';
+          g.phaseDuration = 1400;
+          g.phaseTimer = 1400;
+        }
+        emit();
+      }
+    } else if (g.status === 'playing') {
       stepAccumulator += dt;
       while (stepAccumulator >= tickMs) {
         stepAccumulator -= tickMs;
@@ -691,7 +739,7 @@ export function createCrtPacMan(onStateChange) {
     // levelup on the CRT) the image is effectively still — only redraw at
     // ~4fps for the blinking prompt text instead of every rAF frame.
     // Live redraw-every-frame only happens during actual gameplay.
-    if (g.status !== 'playing') {
+    if (g.status !== 'playing' && g.status !== 'ready' && g.status !== 'dying') {
       if (lastDrawTime !== null && now - lastDrawTime < 250) {
         return false;
       }
@@ -707,15 +755,7 @@ export function createCrtPacMan(onStateChange) {
   }
 
   function dispose() {
-    try {
-      if (audioCtx) {
-        const ctxToClose = audioCtx;
-        audioCtx = null;
-        ctxToClose.close().catch(() => {});
-      }
-    } catch {
-      // ignore disposal errors
-    }
+    // Shared arcadeSounds AudioContext stays alive across the site
   }
 
   return {

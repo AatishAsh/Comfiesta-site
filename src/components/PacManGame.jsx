@@ -10,6 +10,18 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import {
+  SFX_DURATION_MS,
+  isSoundEnabled,
+  playSfx,
+  playWaka,
+  preloadSounds,
+  stopAllSfx,
+  stopSfx,
+  subscribeSound,
+  toggleSound,
+  unlockAudio,
+} from '../utils/arcadeSounds.js';
 
 // Classic compact 19x21 maze
 // # = wall, . = pellet, o = power pellet, ' ' = empty, G = ghost house interior, - = gate
@@ -76,31 +88,10 @@ function isWallFor(maze, col, row, isGhost = false) {
   return false;
 }
 
-function playBeep(audioCtxRef, freq, duration, type = 'square', gainVal = 0.04) {
-  try {
-    if (!audioCtxRef.current) return;
-    const ctx = audioCtxRef.current;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, ctx.currentTime);
-    gain.gain.setValueAtTime(gainVal, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + duration);
-  } catch {
-    // Audio context blocked or unavailable
-  }
-}
-
 export default function PacManGame() {
   const canvasRef = useRef(null);
-  const audioCtxRef = useRef(null);
-  const soundEnabledRef = useRef(true);
 
-  const [soundOn, setSoundOn] = useState(true);
+  const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
   const [status, setStatus] = useState('idle'); // idle | playing | paused | gameover | levelup
   const [score, setScore] = useState(0);
   const [highScore, setHighScore] = useState(() => {
@@ -121,6 +112,9 @@ export default function PacManGame() {
     lives: 3,
     level: 1,
     status: 'idle',
+    phaseTimer: 0,
+    phaseDuration: 0,
+    deathPopPlayed: false,
     frightenedTimer: 0,
     ghostCombo: 0,
     tick: 0,
@@ -142,14 +136,8 @@ export default function PacManGame() {
   }, []);
 
   const ensureAudio = useCallback(() => {
-    if (!soundEnabledRef.current) return;
-    if (!audioCtxRef.current && typeof window !== 'undefined') {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) audioCtxRef.current = new AC();
-    }
-    if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
-      audioCtxRef.current.resume().catch(() => {});
-    }
+    unlockAudio();
+    preloadSounds(['eat_dot_0', 'eat_dot_1', 'eat_fruit', 'eat_ghost', 'death_0', 'start', 'intermission']);
   }, []);
 
   const syncHighScore = useCallback((nextScore) => {
@@ -167,34 +155,39 @@ export default function PacManGame() {
 
   const startNewGame = useCallback(() => {
     ensureAudio();
+    stopAllSfx();
     const g = gameRef.current;
     g.maze = cloneMaze();
     g.pelletsLeft = countPellets(g.maze);
     g.score = 0;
     g.lives = 3;
     g.level = 1;
-    g.status = 'playing';
+    g.status = 'ready';
+    g.phaseDuration = SFX_DURATION_MS.start;
+    g.phaseTimer = SFX_DURATION_MS.start;
+    g.deathPopPlayed = false;
     g.tick = 0;
     resetPositions();
     setScore(0);
     setLives(3);
     setLevel(1);
-    setStatus('playing');
-    if (soundEnabledRef.current) {
-      playBeep(audioCtxRef, 523, 0.1);
-      setTimeout(() => playBeep(audioCtxRef, 659, 0.12), 110);
-    }
+    setStatus('ready');
+    playSfx('start', { volume: 0.25, singleton: true });
   }, [ensureAudio, resetPositions]);
 
   const startNextLevel = useCallback(() => {
+    stopSfx('intermission');
     const g = gameRef.current;
     g.maze = cloneMaze();
     g.pelletsLeft = countPellets(g.maze);
     g.level += 1;
-    g.status = 'playing';
+    g.status = 'ready';
+    g.phaseDuration = 1600;
+    g.phaseTimer = 1600;
+    g.deathPopPlayed = false;
     resetPositions();
     setLevel(g.level);
-    setStatus('playing');
+    setStatus('ready');
   }, [resetPositions]);
 
   const togglePause = useCallback(() => {
@@ -220,10 +213,8 @@ export default function PacManGame() {
     [ensureAudio, startNewGame]
   );
 
-  // Toggle mute ref
-  useEffect(() => {
-    soundEnabledRef.current = soundOn;
-  }, [soundOn]);
+  // Sync mute state with global arcade sound engine
+  useEffect(() => subscribeSound(setSoundOn), []);
 
   // Initialize game state once on mount (do NOT depend on highScore, or beating
   // the high score mid-game would reset Pac-Man and all ghosts!)
@@ -236,6 +227,9 @@ export default function PacManGame() {
     gameRef.current.pelletsLeft = countPellets(gameRef.current.maze);
     resetPositions();
   }, [resetPositions]);
+
+  // Stop lingering audio when unmounting the arcade page
+  useEffect(() => () => stopAllSfx(), []);
 
   // Keyboard controls
   useEffect(() => {
@@ -297,9 +291,7 @@ export default function PacManGame() {
         g.pelletsLeft -= 1;
         if (cell === '.') {
           g.score += 10;
-          if (soundEnabledRef.current) {
-            playBeep(audioCtxRef, g.tick % 2 === 0 ? 440 : 520, 0.045, 'square', 0.025);
-          }
+          playWaka(0.18);
         } else {
           g.score += 50;
           g.frightenedTimer = 42; // ticks (~6.5s)
@@ -311,9 +303,7 @@ export default function PacManGame() {
               gh.dir = opp[gh.dir] || gh.dir;
             }
           }
-          if (soundEnabledRef.current) {
-            playBeep(audioCtxRef, 220, 0.14, 'sawtooth', 0.05);
-          }
+          playSfx('eat_fruit', { volume: 0.26 });
         }
         setScore(g.score);
         syncHighScore(g.score);
@@ -324,10 +314,7 @@ export default function PacManGame() {
           syncHighScore(g.score);
           g.status = 'levelup';
           setStatus('levelup');
-          if (soundEnabledRef.current) {
-            playBeep(audioCtxRef, 587, 0.12);
-            setTimeout(() => playBeep(audioCtxRef, 784, 0.18), 130);
-          }
+          playSfx('intermission', { volume: 0.25 });
         }
       }
     };
@@ -410,21 +397,17 @@ export default function PacManGame() {
             gh.prevY = 9;
             gh.dir = 'up';
             gh.releaseDelay = 8;
-            if (soundEnabledRef.current) {
-              playBeep(audioCtxRef, 880, 0.14, 'triangle', 0.06);
-            }
+            playSfx('eat_ghost', { volume: 0.3 });
           } else {
-            g.lives -= 1;
-            setLives(g.lives);
-            if (soundEnabledRef.current) {
-              playBeep(audioCtxRef, 160, 0.25, 'sawtooth', 0.06);
-            }
-            if (g.lives <= 0) {
-              g.status = 'gameover';
-              setStatus('gameover');
-            } else {
-              resetPositions();
-            }
+            // Freeze board and play authentic death sequence before respawn / gameover
+            g.status = 'dying';
+            g.phaseDuration = SFX_DURATION_MS.death_0 + SFX_DURATION_MS.death_1;
+            g.phaseTimer = g.phaseDuration;
+            g.deathPopPlayed = false;
+            setStatus('dying');
+            stopSfx('start');
+            stopSfx('eat_fruit');
+            playSfx('death_0', { volume: 0.28, singleton: true });
             return;
           }
         }
@@ -478,22 +461,36 @@ export default function PacManGame() {
         }
       }
 
-      // Draw Pac-Man (smoothly interpolated between tiles)
+      // Draw Pac-Man (smoothly interpolated while playing, shrinking while dying)
       const pacPos = g.status === 'playing' ? lerpPos(g.pac, alpha) : g.pac;
       const px = pacPos.x * TILE + TILE / 2;
       const py = pacPos.y * TILE + TILE / 2;
-      const mouthOpen =
-        g.status === 'playing' ? 0.15 + Math.abs(Math.sin(now / 95)) * 0.55 : 0.35;
       const angle = DIRS[g.pac.dir].angle;
 
-      ctx.fillStyle = '#ffe600';
-      ctx.beginPath();
-      ctx.moveTo(px, py);
-      ctx.arc(px, py, TILE * 0.43, angle + mouthOpen, angle + Math.PI * 2 - mouthOpen);
-      ctx.closePath();
-      ctx.fill();
+      if (g.status === 'dying') {
+        const progress = Math.min(1, Math.max(0, 1 - g.phaseTimer / Math.max(1, g.phaseDuration)));
+        const dieMouth = 0.2 + progress * (Math.PI - 0.05);
+        if (progress < 0.96) {
+          ctx.fillStyle = '#ffe600';
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.arc(px, py, TILE * 0.43 * (1 - progress * 0.25), angle + dieMouth, angle + Math.PI * 2 - dieMouth);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else {
+        const mouthOpen =
+          g.status === 'playing' ? 0.15 + Math.abs(Math.sin(now / 95)) * 0.55 : 0.35;
+        ctx.fillStyle = '#ffe600';
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.arc(px, py, TILE * 0.43, angle + mouthOpen, angle + Math.PI * 2 - mouthOpen);
+        ctx.closePath();
+        ctx.fill();
+      }
 
-      // Draw Ghosts
+      // Draw Ghosts (hidden during final stretch of death animation)
+      if (g.status !== 'dying') {
       for (const gh of g.ghosts) {
         const ghPos = g.status === 'playing' ? lerpPos(gh, alpha) : gh;
         const gx = ghPos.x * TILE + TILE / 2;
@@ -525,6 +522,20 @@ export default function PacManGame() {
         ctx.arc(gx + 4 + DIRS[gh.dir].x, gy - 3 + DIRS[gh.dir].y, 1.3, 0, Math.PI * 2);
         ctx.fill();
       }
+      }
+
+      // Classic golden READY! prompt below ghost house during start/respawn music
+      if (g.status === 'ready') {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 16px "Press Start 2P", "Space Mono", monospace';
+        ctx.fillStyle = '#050712';
+        ctx.fillRect(CANVAS_W / 2 - 58, 11 * TILE + 2, 116, TILE - 4);
+        ctx.fillStyle = '#ffe600';
+        ctx.fillText('READY!', CANVAS_W / 2, 11 * TILE + TILE / 2 + 1);
+        ctx.restore();
+      }
     };
 
     const loop = (now) => {
@@ -534,7 +545,37 @@ export default function PacManGame() {
       const g = gameRef.current;
       const tickMs = Math.max(105, 165 - (g.level - 1) * 10);
 
-      if (g.status === 'playing') {
+      if (g.status === 'ready') {
+        stepAccumulator = 0;
+        g.phaseTimer -= dt;
+        if (g.phaseTimer <= 0) {
+          g.phaseTimer = 0;
+          g.status = 'playing';
+          setStatus('playing');
+        }
+      } else if (g.status === 'dying') {
+        stepAccumulator = 0;
+        g.phaseTimer -= dt;
+        if (!g.deathPopPlayed && g.phaseTimer <= SFX_DURATION_MS.death_1) {
+          g.deathPopPlayed = true;
+          playSfx('death_1', { volume: 0.28, singleton: true });
+        }
+        if (g.phaseTimer <= 0) {
+          g.phaseTimer = 0;
+          g.lives -= 1;
+          setLives(g.lives);
+          if (g.lives <= 0) {
+            g.status = 'gameover';
+            setStatus('gameover');
+          } else {
+            resetPositions();
+            g.status = 'ready';
+            g.phaseDuration = 1400;
+            g.phaseTimer = 1400;
+            setStatus('ready');
+          }
+        }
+      } else if (g.status === 'playing') {
         stepAccumulator += dt;
         while (stepAccumulator >= tickMs) {
           stepAccumulator -= tickMs;
@@ -566,7 +607,7 @@ export default function PacManGame() {
   }, [resetPositions, syncHighScore]);
 
   return (
-    <div className="flex flex-col items-center gap-4">
+    <div className="flex flex-col items-center gap-4" data-sfx-scope="none">
       {/* Top Arcade Score HUD */}
       <div className="grid w-full max-w-[456px] grid-cols-4 gap-2 rounded-xl border-4 border-ink bg-ink p-2.5 text-center font-pixel text-[8px] text-white sm:text-[9px]">
         <div>
@@ -601,8 +642,8 @@ export default function PacManGame() {
           style={{ imageRendering: 'pixelated' }}
         />
 
-        {/* Overlay States */}
-        {status !== 'playing' && (
+        {/* Overlay States (hidden during active play, READY! intro, and dying animation) */}
+        {status !== 'playing' && status !== 'ready' && status !== 'dying' && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#050712]/80 p-4 text-center backdrop-blur-[1px]">
             {status === 'idle' && (
               <>
@@ -682,7 +723,7 @@ export default function PacManGame() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setSoundOn((prev) => !prev)}
+            onClick={() => toggleSound()}
             className="comic-border inline-flex items-center gap-1 rounded bg-paper px-2.5 py-1.5 font-mono text-[11px] font-bold text-ink"
             aria-label={soundOn ? 'Mute sound' : 'Enable sound'}
           >
