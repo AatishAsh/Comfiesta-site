@@ -1012,7 +1012,7 @@ export default function ArcadeViewer() {
                 {/* Mobile only: enlarged 2D game screen (mirrors the CRT
                     canvas every frame) — bigger to play than the 3D texture,
                     no need to zoom the cabinet itself in */}
-                <div className="absolute left-1/2 top-[15dvh] aspect-[640/512] w-[88vw] max-w-[430px] -translate-x-1/2 overflow-hidden rounded-xl border-4 border-popCyan bg-[#050712] shadow-[0_0_28px_rgba(0,240,255,0.35)] sm:hidden">
+                <div className="absolute left-1/2 top-[11dvh] aspect-[640/512] w-[94vw] max-w-[480px] -translate-x-1/2 overflow-hidden rounded-xl border-2 border-white/25 bg-[#050712] shadow-[0_0_18px_rgba(0,0,0,0.45)] sm:hidden">
                   <canvas
                     ref={mobileScreenRef}
                     width={640}
@@ -1109,26 +1109,25 @@ export default function ArcadeViewer() {
                   )}
                 </div>
 
-                {/* Mobile touch controls at the BOTTOM, raised high enough
-                    (12dvh off the bottom edge) to stay in comfortable thumb
-                    reach without overlapping the cabinet's control panel:
-                    big pixel-arrow D-pad; SFX/Pause/Reset live in the
-                    top-right pixel-icon buttons (no side stack). */}
-                <div className="absolute bottom-[12dvh] left-0 right-0 flex flex-col items-center gap-3 sm:hidden">
+                {/* Mobile touch controls at the BOTTOM, raised (16dvh) into
+                    comfortable thumb reach without overlapping the cabinet's
+                    control panel: big spaced pixel-arrow D-pad; no Start
+                    button — a tap hint instead (tap screen/cabinet works via
+                    the stage handlers in 'playing'); SFX/Pause/Reset live
+                    in the top-right pixel-icon buttons (no side stack). */}
+                <div className="absolute bottom-[16dvh] left-0 right-0 flex flex-col items-center gap-4 sm:hidden">
                   {gameHud.status !== 'playing' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        pacRef.current.handleActionKey();
-                        touchScreenTexture();
-                      }}
-                      className="comic-border comic-shadow-sm comic-press pointer-events-auto inline-flex items-center gap-2 rounded-lg bg-popYellow px-5 py-2.5 font-pixel text-[10px] uppercase text-ink"
-                    >
-                      <img src="./assets/effects/pixel-play.svg" alt="" className="h-4 w-4" draggable={false} />
-                      {startLabel}
-                    </button>
+                    <span className="animate-blink-step rounded-full border-2 border-white/25 bg-ink/70 px-4 py-1.5 font-pixel text-[10px] uppercase text-white">
+                      {gameHud.status === 'gameover'
+                        ? 'Tap to Retry'
+                        : gameHud.status === 'paused'
+                          ? 'Tap to Resume'
+                          : gameHud.status === 'levelup'
+                            ? 'Tap to Continue'
+                            : 'Tap to Start'}
+                    </span>
                   )}
-                  <div className="grid grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-3 gap-4">
                     <div />
                     <button
                       type="button"
@@ -1138,9 +1137,9 @@ export default function ArcadeViewer() {
                         pacRef.current.queueDirection('up');
                         touchScreenTexture();
                       }}
-                      className="comic-border comic-shadow-sm pointer-events-auto flex h-16 w-16 touch-none items-center justify-center rounded-xl bg-popYellow text-ink active:translate-y-0.5"
+                      className="comic-border comic-shadow-sm pointer-events-auto flex h-20 w-20 touch-none items-center justify-center rounded-2xl bg-popYellow text-ink active:translate-y-0.5"
                     >
-                      <img src="./assets/effects/pixel-arrow-up.svg" alt="" className="h-8 w-8" draggable={false} />
+                      <img src="./assets/effects/pixel-arrow-up.svg" alt="" className="h-10 w-10" draggable={false} />
                     </button>
                     <div />
                     <button
@@ -1151,9 +1150,9 @@ export default function ArcadeViewer() {
                         pacRef.current.queueDirection('left');
                         touchScreenTexture();
                       }}
-                      className="comic-border comic-shadow-sm pointer-events-auto flex h-16 w-16 touch-none items-center justify-center rounded-xl bg-popYellow text-ink active:translate-y-0.5"
+                      className="comic-border comic-shadow-sm pointer-events-auto flex h-20 w-20 touch-none items-center justify-center rounded-2xl bg-popYellow text-ink active:translate-y-0.5"
                     >
-                      <img src="./assets/effects/pixel-arrow-left.svg" alt="" className="h-8 w-8" draggable={false} />
+                      <img src="./assets/effects/pixel-arrow-left.svg" alt="" className="h-10 w-10" draggable={false} />
                     </button>
                     <button
                       type="button"
@@ -1163,9 +1162,9 @@ export default function ArcadeViewer() {
                         pacRef.current.queueDirection('down');
                         touchScreenTexture();
                       }}
-                      className="comic-border comic-shadow-sm pointer-events-auto flex h-16 w-16 touch-none items-center justify-center rounded-xl bg-popYellow text-ink active:translate-y-0.5"
+                      className="comic-border comic-shadow-sm pointer-events-auto flex h-20 w-20 touch-none items-center justify-center rounded-2xl bg-popYellow text-ink active:translate-y-0.5"
                     >
-                      <img src="./assets/effects/pixel-arrow-down.svg" alt="" className="h-8 w-8" draggable={false} />
+                      <img src="./assets/effects/pixel-arrow-down.svg" alt="" className="h-10 w-10" draggable={false} />
                     </button>
                     <button
                       type="button"
@@ -1175,9 +1174,9 @@ export default function ArcadeViewer() {
                         pacRef.current.queueDirection('right');
                         touchScreenTexture();
                       }}
-                      className="comic-border comic-shadow-sm pointer-events-auto flex h-16 w-16 touch-none items-center justify-center rounded-xl bg-popYellow text-ink active:translate-y-0.5"
+                      className="comic-border comic-shadow-sm pointer-events-auto flex h-20 w-20 touch-none items-center justify-center rounded-2xl bg-popYellow text-ink active:translate-y-0.5"
                     >
-                      <img src="./assets/effects/pixel-arrow-right.svg" alt="" className="h-8 w-8" draggable={false} />
+                      <img src="./assets/effects/pixel-arrow-right.svg" alt="" className="h-10 w-10" draggable={false} />
                     </button>
                   </div>
                 </div>
