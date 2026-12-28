@@ -327,20 +327,151 @@
   animation: float-arcade 4s ease-in-out infinite;
 }
 
-/* Zoom-in arrival animation for the /arcade CRT screen */
+/* Forward arrival settle animation for the /arcade CRT screen */
 @keyframes arcade-screen-zoom {
   0% {
-    transform: scale(0.72);
+    transform: scale(1.07);
     opacity: 0;
+    filter: brightness(1.28);
+  }
+  60% {
+    opacity: 1;
+    filter: brightness(1.06);
   }
   100% {
     transform: scale(1);
     opacity: 1;
+    filter: brightness(1);
   }
 }
 
 .animate-arcade-zoom {
-  animation: arcade-screen-zoom 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: arcade-screen-zoom 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Smooth arrival for the enlarged mobile game screen (no pop-in on Android) */
+@keyframes mobile-screen-in {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 30px) scale(0.78);
+  }
+  45% {
+    opacity: 1;
+    transform: translate(-50%, -4px) scale(1.03);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-50%, 1px) scale(0.995);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.animate-mobile-screen-in {
+  animation: mobile-screen-in 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-mobile-screen-in {
+    animation: none;
+  }
+}
+
+/* ==================== LIGHTWEIGHT ARCADE TAKEOVER (PURE CSS) ==================== */
+
+@keyframes lobby-sunburst-spin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes lobby-ring-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.16);
+  }
+  26% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(var(--s1, 2.2));
+  }
+}
+
+@keyframes bg-chromatic-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.fx-lobby-sunburst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 220vmax;
+  height: 220vmax;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0.1) 0deg 15deg,
+    transparent 15deg 30deg
+  );
+  animation: lobby-sunburst-spin 22s linear infinite;
+}
+
+.fx-lobby-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 9999px;
+  pointer-events: none;
+  animation: lobby-ring-pop var(--dur, 720ms) cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0ms) both;
+}
+
+@keyframes snap-sticker-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.3) rotate(-16deg);
+  }
+  32% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.08) rotate(5deg);
+  }
+  72% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.98) rotate(2deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.18) rotate(8deg);
+  }
+}
+
+.fx-snap-sticker {
+  will-change: transform, opacity;
+  animation: snap-sticker-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.fx-bg-fade {
+  animation: bg-chromatic-in 420ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-arcade-zoom,
+  .fx-lobby-sunburst,
+  .fx-lobby-ring,
+  .fx-snap-sticker,
+  .fx-bg-fade {
+    animation: none;
+  }
 }
 
 /* ==================== SCROLL-TRIGGERED ANIMATIONS ==================== */

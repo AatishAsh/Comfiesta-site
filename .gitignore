@@ -25,3 +25,6 @@ pnpm-debug.log*
 Thumbs.db
 *.swp
 *.swo
+
+# Graphify generated output
+graphify-out/
