@@ -1,17 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
-  Gamepad2,
-  Pause,
-  Play,
-  RotateCcw,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import { Gamepad2 } from 'lucide-react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -45,12 +34,13 @@ const DESKTOP_FOCUS_PHI_RAD = (77 * Math.PI) / 180;
 const DESKTOP_FOCUS_H_RATIO = 0.28; // ~50 units vertical (monitor + controls)
 const DESKTOP_FOCUS_W_RATIO = 0.78; // ~52 units horizontal (full bezel + panel)
 
-// - Mobile: shifts target lower so monitor + controls sit in upper ~62%
-//   and lower coin door area stays exposed behind the bottom touch controls
-const MOBILE_FOCUS_OFFSET = { x: 0.1928, y: 0.1165, z: -0.0008 };
+// - Mobile: tighter zoom so the CRT display fills the portrait screen and
+//   stays big/clear to play; touch controls sit at the top (below the top
+//   bar) with clear spacing, so the lower-cabinet exposure is no longer needed
+const MOBILE_FOCUS_OFFSET = { x: 0.1928, y: 0.145, z: -0.0008 };
 const MOBILE_FOCUS_PHI_RAD = (79 * Math.PI) / 180;
-const MOBILE_FOCUS_H_RATIO = 0.42; // ~75 units vertical (monitor + controls + coin door)
-const MOBILE_FOCUS_W_RATIO = 0.90; // ~60 units horizontal
+const MOBILE_FOCUS_H_RATIO = 0.34; // ~60 units vertical (monitor + controls, tight)
+const MOBILE_FOCUS_W_RATIO = 0.7; // ~46 units horizontal (glass + near bezel, tight)
 
 // Clean 4-beat sequence ending locked on the playable CRT (~1.92s total)
 const PHASE_GLIDE_MS = 560;
@@ -83,8 +73,8 @@ function computeFocusPose(vpW, vpH, boxCenter, boxSize, fovDeg) {
   const tanHalfVFov = Math.tan(fovRad / 2);
   const tanHalfHFov = tanHalfVFov * Math.max(vpAspect, 0.25);
 
-  const fitH = focusH / (isMobile ? 0.82 : 0.78) / (2 * tanHalfVFov);
-  const fitW = focusW / (isMobile ? 0.88 : 0.78) / (2 * tanHalfHFov);
+  const fitH = focusH / (isMobile ? 0.9 : 0.78) / (2 * tanHalfVFov);
+  const fitW = focusW / (isMobile ? 0.95 : 0.78) / (2 * tanHalfHFov);
   const radius = Math.max(fitH, fitW, 38); // safe clearance ahead of speaker/joystick
 
   return { target, thetaRad: MONITOR_THETA_RAD, phiRad, radius, isMobile };
@@ -993,28 +983,38 @@ export default function ArcadeViewer() {
                 className="pointer-events-none fixed inset-0 z-[95]"
                 style={{ position: 'fixed', zIndex: 95 }}
               >
-                {/* Top bar: Exit (left) + SFX / Pause / Reset icons (right) */}
-                <div className="absolute left-0 right-0 top-0 flex items-start justify-between gap-2 p-3 sm:p-4">
+                {/* Top bar: Exit (left) + SFX / Pause / Reset pixel-art icons (right);
+                    bigger hit targets on mobile with clear spacing between them */}
+                <div className="absolute left-0 right-0 top-0 flex items-start justify-between gap-3 p-3 sm:p-4">
                   <button
                     type="button"
                     onClick={exitArcade}
-                    className="comic-border comic-shadow-sm comic-press pointer-events-auto inline-flex items-center gap-1.5 rounded-lg bg-popPink px-3 py-2 font-pixel text-[9px] uppercase text-white"
+                    className="comic-border comic-shadow-sm comic-press pointer-events-auto inline-flex items-center gap-2 rounded-lg bg-popPink px-3.5 py-2.5 font-pixel text-[9px] uppercase text-white sm:py-2"
                     aria-label="Exit cabinet"
                   >
-                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <img src="./assets/effects/pixel-arrow-left.svg" alt="" className="h-4 w-4" draggable={false} />
                     Exit Cabinet
                   </button>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5 sm:gap-2">
                     <button
                       type="button"
                       onClick={() => {
                         pacRef.current.setSoundEnabled(!gameHud.soundOn);
                         touchScreenTexture();
                       }}
-                      className="comic-border comic-shadow-sm pointer-events-auto inline-flex h-9 w-9 items-center justify-center rounded-lg bg-paper text-ink"
+                      className="comic-border comic-shadow-sm pointer-events-auto inline-flex h-11 w-11 items-center justify-center rounded-lg bg-paper text-ink sm:h-9 sm:w-9"
                       aria-label={gameHud.soundOn ? 'Mute sound' : 'Enable sound'}
                     >
-                      {gameHud.soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                      <img
+                        src={
+                          gameHud.soundOn
+                            ? './assets/effects/pixel-volume.svg'
+                            : './assets/effects/pixel-volume-x.svg'
+                        }
+                        alt=""
+                        className="h-5 w-5 sm:h-4 sm:w-4"
+                        draggable={false}
+                      />
                     </button>
                     <button
                       type="button"
@@ -1022,10 +1022,19 @@ export default function ArcadeViewer() {
                         pacRef.current.togglePause();
                         touchScreenTexture();
                       }}
-                      className="comic-border comic-shadow-sm pointer-events-auto inline-flex h-9 w-9 items-center justify-center rounded-lg bg-popCyan text-ink"
+                      className="comic-border comic-shadow-sm pointer-events-auto inline-flex h-11 w-11 items-center justify-center rounded-lg bg-popCyan text-ink sm:h-9 sm:w-9"
                       aria-label={gameHud.status === 'paused' ? 'Resume game' : 'Pause game'}
                     >
-                      {gameHud.status === 'paused' ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+                      <img
+                        src={
+                          gameHud.status === 'paused'
+                            ? './assets/effects/pixel-play.svg'
+                            : './assets/effects/pixel-pause.svg'
+                        }
+                        alt=""
+                        className="h-5 w-5 sm:h-4 sm:w-4"
+                        draggable={false}
+                      />
                     </button>
                     <button
                       type="button"
@@ -1033,10 +1042,10 @@ export default function ArcadeViewer() {
                         pacRef.current.startNewGame();
                         touchScreenTexture();
                       }}
-                      className="comic-border comic-shadow-sm pointer-events-auto inline-flex h-9 w-9 items-center justify-center rounded-lg bg-popYellow text-ink"
+                      className="comic-border comic-shadow-sm pointer-events-auto inline-flex h-11 w-11 items-center justify-center rounded-lg bg-popYellow text-ink sm:h-9 sm:w-9"
                       aria-label="Reset game"
                     >
-                      <RotateCcw className="h-4 w-4" />
+                      <img src="./assets/effects/pixel-reset.svg" alt="" className="h-5 w-5 sm:h-4 sm:w-4" draggable={false} />
                     </button>
                   </div>
                 </div>
@@ -1055,14 +1064,16 @@ export default function ArcadeViewer() {
                       }}
                       className="comic-border comic-shadow-sm comic-press pointer-events-auto inline-flex items-center gap-1.5 rounded-lg bg-popYellow px-3 py-1.5 font-pixel text-[9px] uppercase text-ink"
                     >
-                      <Play className="h-3.5 w-3.5 fill-ink" />
+                      <img src="./assets/effects/pixel-play.svg" alt="" className="h-3.5 w-3.5" draggable={false} />
                       {startLabel}
                     </button>
                   )}
                 </div>
 
-                {/* Mobile touch controls over the exposed lower cabinet */}
-                <div className="absolute bottom-3 left-0 right-0 flex flex-col items-center gap-2 sm:hidden">
+                {/* Mobile touch controls at the TOP (below the top bar, clear
+                    spacing): big pixel-arrow D-pad; SFX/Pause/Reset live in
+                    the top-right pixel-icon buttons above (no side stack). */}
+                <div className="absolute left-0 right-0 top-[76px] flex flex-col items-center gap-3 sm:hidden">
                   {gameHud.status !== 'playing' && (
                     <button
                       type="button"
@@ -1070,100 +1081,63 @@ export default function ArcadeViewer() {
                         pacRef.current.handleActionKey();
                         touchScreenTexture();
                       }}
-                      className="comic-border comic-shadow-sm comic-press pointer-events-auto inline-flex items-center gap-1.5 rounded-lg bg-popYellow px-4 py-2 font-pixel text-[10px] uppercase text-ink"
+                      className="comic-border comic-shadow-sm comic-press pointer-events-auto inline-flex items-center gap-2 rounded-lg bg-popYellow px-5 py-2.5 font-pixel text-[10px] uppercase text-ink"
                     >
-                      <Play className="h-4 w-4 fill-ink" />
+                      <img src="./assets/effects/pixel-play.svg" alt="" className="h-4 w-4" draggable={false} />
                       {startLabel}
                     </button>
                   )}
-                  <div className="flex items-center gap-3">
-                    <div className="grid grid-cols-3 gap-1.5">
-                      <div />
-                      <button
-                        type="button"
-                        aria-label="Move Up"
-                        onPointerDown={(e) => {
-                          e.preventDefault();
-                          pacRef.current.queueDirection('up');
-                          touchScreenTexture();
-                        }}
-                        className="comic-border comic-shadow-sm pointer-events-auto flex h-12 w-12 touch-none items-center justify-center rounded-lg bg-popYellow text-ink active:translate-y-0.5"
-                      >
-                        <ArrowUp className="h-5 w-5" />
-                      </button>
-                      <div />
-                      <button
-                        type="button"
-                        aria-label="Move Left"
-                        onPointerDown={(e) => {
-                          e.preventDefault();
-                          pacRef.current.queueDirection('left');
-                          touchScreenTexture();
-                        }}
-                        className="comic-border comic-shadow-sm pointer-events-auto flex h-12 w-12 touch-none items-center justify-center rounded-lg bg-popYellow text-ink active:translate-y-0.5"
-                      >
-                        <ArrowLeft className="h-5 w-5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Move Down"
-                        onPointerDown={(e) => {
-                          e.preventDefault();
-                          pacRef.current.queueDirection('down');
-                          touchScreenTexture();
-                        }}
-                        className="comic-border comic-shadow-sm pointer-events-auto flex h-12 w-12 touch-none items-center justify-center rounded-lg bg-popYellow text-ink active:translate-y-0.5"
-                      >
-                        <ArrowDown className="h-5 w-5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Move Right"
-                        onPointerDown={(e) => {
-                          e.preventDefault();
-                          pacRef.current.queueDirection('right');
-                          touchScreenTexture();
-                        }}
-                        className="comic-border comic-shadow-sm pointer-events-auto flex h-12 w-12 touch-none items-center justify-center rounded-lg bg-popYellow text-ink active:translate-y-0.5"
-                      >
-                        <ArrowRight className="h-5 w-5" />
-                      </button>
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          pacRef.current.setSoundEnabled(!gameHud.soundOn);
-                          touchScreenTexture();
-                        }}
-                        className="comic-border comic-shadow-sm pointer-events-auto inline-flex items-center justify-center rounded-md bg-paper px-2.5 py-1.5 font-mono text-[10px] font-bold text-ink"
-                        aria-label={gameHud.soundOn ? 'Mute sound' : 'Enable sound'}
-                      >
-                        {gameHud.soundOn ? 'SFX ON' : 'MUTED'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          pacRef.current.togglePause();
-                          touchScreenTexture();
-                        }}
-                        className="comic-border comic-shadow-sm pointer-events-auto inline-flex items-center justify-center rounded-md bg-popCyan px-2.5 py-1.5 font-mono text-[10px] font-bold text-ink"
-                        aria-label={gameHud.status === 'paused' ? 'Resume game' : 'Pause game'}
-                      >
-                        {gameHud.status === 'paused' ? 'RESUME' : 'PAUSE'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          pacRef.current.startNewGame();
-                          touchScreenTexture();
-                        }}
-                        className="comic-border comic-shadow-sm pointer-events-auto inline-flex items-center justify-center rounded-md bg-popYellow px-2.5 py-1.5 font-mono text-[10px] font-bold text-ink"
-                        aria-label="Reset game"
-                      >
-                        RESET
-                      </button>
-                    </div>
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div />
+                    <button
+                      type="button"
+                      aria-label="Move Up"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        pacRef.current.queueDirection('up');
+                        touchScreenTexture();
+                      }}
+                      className="comic-border comic-shadow-sm pointer-events-auto flex h-16 w-16 touch-none items-center justify-center rounded-xl bg-popYellow text-ink active:translate-y-0.5"
+                    >
+                      <img src="./assets/effects/pixel-arrow-up.svg" alt="" className="h-8 w-8" draggable={false} />
+                    </button>
+                    <div />
+                    <button
+                      type="button"
+                      aria-label="Move Left"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        pacRef.current.queueDirection('left');
+                        touchScreenTexture();
+                      }}
+                      className="comic-border comic-shadow-sm pointer-events-auto flex h-16 w-16 touch-none items-center justify-center rounded-xl bg-popYellow text-ink active:translate-y-0.5"
+                    >
+                      <img src="./assets/effects/pixel-arrow-left.svg" alt="" className="h-8 w-8" draggable={false} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Move Down"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        pacRef.current.queueDirection('down');
+                        touchScreenTexture();
+                      }}
+                      className="comic-border comic-shadow-sm pointer-events-auto flex h-16 w-16 touch-none items-center justify-center rounded-xl bg-popYellow text-ink active:translate-y-0.5"
+                    >
+                      <img src="./assets/effects/pixel-arrow-down.svg" alt="" className="h-8 w-8" draggable={false} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Move Right"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        pacRef.current.queueDirection('right');
+                        touchScreenTexture();
+                      }}
+                      className="comic-border comic-shadow-sm pointer-events-auto flex h-16 w-16 touch-none items-center justify-center rounded-xl bg-popYellow text-ink active:translate-y-0.5"
+                    >
+                      <img src="./assets/effects/pixel-arrow-right.svg" alt="" className="h-8 w-8" draggable={false} />
+                    </button>
                   </div>
                 </div>
               </div>
