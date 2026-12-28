@@ -34,13 +34,13 @@ const DESKTOP_FOCUS_PHI_RAD = (77 * Math.PI) / 180;
 const DESKTOP_FOCUS_H_RATIO = 0.28; // ~50 units vertical (monitor + controls)
 const DESKTOP_FOCUS_W_RATIO = 0.78; // ~52 units horizontal (full bezel + panel)
 
-// - Mobile: tighter zoom so the CRT display fills the portrait screen and
-//   stays big/clear to play; touch controls sit at the top (below the top
-//   bar) with clear spacing, so the lower-cabinet exposure is no longer needed
-const MOBILE_FOCUS_OFFSET = { x: 0.1928, y: 0.145, z: -0.0008 };
+// - Mobile: original framing — whole cabinet (monitor + controls + lower
+//   coin door) stays visible; a bigger 2D game screen overlay (mobile only)
+//   makes Pac-Man playable at a comfortable size instead of zooming in.
+const MOBILE_FOCUS_OFFSET = { x: 0.1928, y: 0.1165, z: -0.0008 };
 const MOBILE_FOCUS_PHI_RAD = (79 * Math.PI) / 180;
-const MOBILE_FOCUS_H_RATIO = 0.34; // ~60 units vertical (monitor + controls, tight)
-const MOBILE_FOCUS_W_RATIO = 0.7; // ~46 units horizontal (glass + near bezel, tight)
+const MOBILE_FOCUS_H_RATIO = 0.42; // ~75 units vertical (monitor + controls + coin door)
+const MOBILE_FOCUS_W_RATIO = 0.9; // ~60 units horizontal
 
 // Clean 4-beat sequence ending locked on the playable CRT (~1.92s total)
 const PHASE_GLIDE_MS = 560;
@@ -73,8 +73,8 @@ function computeFocusPose(vpW, vpH, boxCenter, boxSize, fovDeg) {
   const tanHalfVFov = Math.tan(fovRad / 2);
   const tanHalfHFov = tanHalfVFov * Math.max(vpAspect, 0.25);
 
-  const fitH = focusH / (isMobile ? 0.9 : 0.78) / (2 * tanHalfVFov);
-  const fitW = focusW / (isMobile ? 0.95 : 0.78) / (2 * tanHalfHFov);
+  const fitH = focusH / (isMobile ? 0.82 : 0.78) / (2 * tanHalfVFov);
+  const fitW = focusW / (isMobile ? 0.88 : 0.78) / (2 * tanHalfHFov);
   const radius = Math.max(fitH, fitW, 38); // safe clearance ahead of speaker/joystick
 
   return { target, thetaRad: MONITOR_THETA_RAD, phiRad, radius, isMobile };
@@ -117,6 +117,7 @@ export default function ArcadeViewer() {
   const pointerDownPos = useRef(null);
   const animRafRef = useRef(null);
   const prevOverflowRef = useRef('');
+  const mobileScreenRef = useRef(null);
   const engineRef = useRef(null);
   const isAnimatingRef = useRef(false);
   const isPlayingRef = useRef(false);
@@ -413,6 +414,15 @@ export default function ArcadeViewer() {
         const shouldTick = isPlayingRef.current;
         if (state.pacGame.update(performance.now(), shouldTick)) {
           state.screenTexture.needsUpdate = true;
+        }
+        // Mobile-only enlarged 2D screen mirrors the CRT canvas (the cabinet
+        // itself stays at its original size, fully visible behind it)
+        const mobileCanvas = mobileScreenRef.current;
+        if (mobileCanvas) {
+          const mobileCtx = mobileCanvas.getContext('2d');
+          if (mobileCtx) {
+            mobileCtx.drawImage(state.pacGame.canvas, 0, 0, mobileCanvas.width, mobileCanvas.height);
+          }
         }
       }
       updateComicLights();
@@ -983,6 +993,35 @@ export default function ArcadeViewer() {
                 className="pointer-events-none fixed inset-0 z-[95]"
                 style={{ position: 'fixed', zIndex: 95 }}
               >
+                {/* Mobile only: blur the top of the cabinet (marquee area
+                    above the controls) so the enlarged game screen pops
+                    while the full cabinet stays visible behind it */}
+                <div
+                  className="absolute left-0 right-0 top-0 h-[34dvh] sm:hidden"
+                  style={{
+                    backdropFilter: 'blur(7px)',
+                    WebkitBackdropFilter: 'blur(7px)',
+                    background:
+                      'linear-gradient(to bottom, rgba(16,19,38,0.55) 0%, rgba(16,19,38,0.25) 55%, transparent 100%)',
+                    maskImage: 'linear-gradient(to bottom, black 55%, transparent 100%)',
+                    WebkitMaskImage: 'linear-gradient(to bottom, black 55%, transparent 100%)',
+                  }}
+                  aria-hidden="true"
+                />
+
+                {/* Mobile only: enlarged 2D game screen (mirrors the CRT
+                    canvas every frame) — bigger to play than the 3D texture,
+                    no need to zoom the cabinet itself in */}
+                <div className="absolute left-1/2 top-[15dvh] aspect-[640/512] w-[88vw] max-w-[430px] -translate-x-1/2 overflow-hidden rounded-xl border-4 border-popCyan bg-[#050712] shadow-[0_0_28px_rgba(0,240,255,0.35)] sm:hidden">
+                  <canvas
+                    ref={mobileScreenRef}
+                    width={640}
+                    height={512}
+                    className="block h-full w-full"
+                    style={{ imageRendering: 'pixelated' }}
+                  />
+                </div>
+
                 {/* Top bar: Exit (left) + SFX / Pause / Reset pixel-art icons (right);
                     bigger hit targets on mobile with clear spacing between them */}
                 <div className="absolute left-0 right-0 top-0 flex items-start justify-between gap-3 p-3 sm:p-4">
