@@ -835,14 +835,6 @@ export default function ArcadeViewer() {
 
   const isAnimating = phase !== 'idle';
   const showWavyPop = phase === 'whipping' || phase === 'holding';
-  const startLabel =
-    gameHud.status === 'paused'
-      ? 'Resume'
-      : gameHud.status === 'gameover'
-        ? 'Retry'
-        : gameHud.status === 'levelup'
-          ? 'Next Level'
-          : 'Start';
 
   return (
     <div className="relative flex h-[380px] w-full flex-col items-center justify-center sm:h-[520px] lg:h-[580px]">
@@ -1055,26 +1047,21 @@ export default function ArcadeViewer() {
                         draggable={false}
                       />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        pacRef.current.togglePause();
-                        touchScreenTexture();
-                      }}
-                      className="comic-border comic-shadow-sm pointer-events-auto inline-flex h-11 w-11 items-center justify-center rounded-lg bg-popCyan text-ink sm:h-9 sm:w-9"
-                      aria-label={gameHud.status === 'paused' ? 'Resume game' : 'Pause game'}
-                    >
-                      <img
-                        src={
-                          gameHud.status === 'paused'
-                            ? './assets/effects/pixel-play.svg'
-                            : './assets/effects/pixel-pause.svg'
-                        }
-                        alt=""
-                        className="h-5 w-5 sm:h-4 sm:w-4"
-                        draggable={false}
-                      />
-                    </button>
+                    {/* Pause only (while playing) — resuming is tap-anywhere,
+                        so no separate Resume/Play button when paused */}
+                    {gameHud.status === 'playing' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pacRef.current.togglePause();
+                          touchScreenTexture();
+                        }}
+                        className="comic-border comic-shadow-sm pointer-events-auto inline-flex h-11 w-11 items-center justify-center rounded-lg bg-popCyan text-ink sm:h-9 sm:w-9"
+                        aria-label="Pause game"
+                      >
+                        <img src="./assets/effects/pixel-pause.svg" alt="" className="h-5 w-5 sm:h-4 sm:w-4" draggable={false} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -1089,23 +1076,23 @@ export default function ArcadeViewer() {
                   </div>
                 </div>
 
-                {/* Desktop bottom hint pill */}
+                {/* Desktop bottom hint pill — no Start/Resume/Retry button:
+                    clicking/tapping anywhere (or Enter/Space) acts, so any
+                    non-playing state just prints what a click will do */}
                 <div className="absolute bottom-4 left-1/2 hidden -translate-x-1/2 items-center gap-3 rounded-full border-2 border-ink bg-ink/85 px-4 py-2 sm:flex">
                   <span className="font-mono text-[11px] font-bold text-white">
                     Arrow Keys / WASD · P = Pause · Esc = Exit
                   </span>
                   {gameHud.status !== 'playing' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        pacRef.current.handleActionKey();
-                        touchScreenTexture();
-                      }}
-                      className="comic-border comic-shadow-sm comic-press pointer-events-auto inline-flex items-center gap-1.5 rounded-lg bg-popYellow px-3 py-1.5 font-pixel text-[9px] uppercase text-ink"
-                    >
-                      <img src="./assets/effects/pixel-play.svg" alt="" className="h-3.5 w-3.5" draggable={false} />
-                      {startLabel}
-                    </button>
+                    <span className="animate-blink-step font-pixel text-[9px] uppercase text-popYellow">
+                      {gameHud.status === 'gameover'
+                        ? 'Click to Retry'
+                        : gameHud.status === 'paused'
+                          ? 'Click to Resume'
+                          : gameHud.status === 'levelup'
+                            ? 'Click to Continue'
+                            : 'Click to Start'}
+                    </span>
                   )}
                 </div>
 
