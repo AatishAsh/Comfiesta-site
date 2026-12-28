@@ -857,9 +857,8 @@ export default function ArcadeViewer() {
     return () => cancelAnimationFrame(raf);
   }, [phase]);
 
-  // Mobile game-screen OUT animation: exact reverse of the pop-in —
-  // the enlarged screen shrinks back into the cabinet CRT rect and
-  // fades as the cabinet exits (ease-in mirror of the entrance curve).
+  // Mobile game-screen OUT: no shrink/reverse animation — just fade
+  // the enlarged screen out as the cabinet exits.
   useEffect(() => {
     if (phase !== 'exiting') return undefined;
     const wrapEl = mobileScreenWrapRef.current;
@@ -869,34 +868,11 @@ export default function ArcadeViewer() {
     }
 
     const raf = requestAnimationFrame(() => {
-      const finalW = wrapEl.offsetWidth;
-      const finalH = wrapEl.offsetHeight;
-      if (!finalW || !finalH) return;
-      const finalCx = window.innerWidth / 2;
-      const finalCy = wrapEl.offsetTop + finalH / 2;
-
-      let endScaleX = 0.45;
-      let endScaleY = 0.45;
-      let deltaX = 0;
-      let deltaY = 40;
-      const crtRect = getCrtScreenRect();
-      if (crtRect) {
-        endScaleX = Math.max(crtRect.w / finalW, 0.05);
-        endScaleY = Math.max(crtRect.h / finalH, 0.05);
-        deltaX = crtRect.cx - finalCx;
-        deltaY = crtRect.cy - finalCy;
-      }
-
-      wrapEl.animate(
-        [
-          { opacity: 1, transform: 'translate(-50%, 0px) scale(1, 1)' },
-          {
-            opacity: 0.35,
-            transform: `translate(calc(-50% + ${deltaX}px), ${deltaY}px) scale(${endScaleX}, ${endScaleY})`,
-          },
-        ],
-        { duration: 420, easing: 'cubic-bezier(0.5, 0, 0.75, 0)', fill: 'forwards' },
-      );
+      wrapEl.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 320,
+        easing: 'ease-out',
+        fill: 'forwards',
+      });
     });
 
     return () => cancelAnimationFrame(raf);
