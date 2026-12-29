@@ -1396,13 +1396,10 @@ export default function ArcadeViewer() {
 
                 {phase === 'playing' && (
                   <>
-                {/* Mobile touch controls at the BOTTOM, raised (16dvh) into
-                    comfortable thumb reach without overlapping the cabinet's
-                    control panel: big spaced pixel-arrow D-pad; no Start
-                    button — a tap hint instead (tap screen/cabinet works via
-                    the stage handlers in 'playing'); SFX/Pause/Reset live
-                    in the top-right pixel-icon buttons (no side stack). */}
-                <div className="absolute bottom-[16dvh] left-0 right-0 flex flex-col items-center gap-4 sm:hidden">
+                {/* Mobile touch controls at the BOTTOM (7dvh above bottom edge)
+                    for comfortable thumb reach and extra breathing room below
+                    the enlarged game screen. */}
+                <div className="absolute bottom-[7dvh] left-0 right-0 flex flex-col items-center gap-4 sm:hidden">
                   {/* No tap bubble/button here — TAP TO START/RETRY/etc is
                       printed inside the enlarged game screen canvas */}
                   <div className="grid grid-cols-3 gap-4">

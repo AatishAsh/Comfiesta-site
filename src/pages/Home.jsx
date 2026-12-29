@@ -42,8 +42,8 @@ export default function Home() {
 
   return (
     <main className="overflow-x-hidden">
-      {/* ==================== 1. HERO / BANNER (Retro Pixel + 3D Pop) ==================== */}
-      <section className="bg-hero-grid relative overflow-hidden border-b-4 border-ink pb-14 pt-10 text-white sm:pb-20 sm:pt-14">
+      {/* ==================== 1. HERO / BANNER (Style Stage Yellow Dots + Extruded 3D Type) ==================== */}
+      <section className="bg-stage-dots relative overflow-hidden border-b-4 border-black pb-14 pt-8 text-black sm:pb-20 sm:pt-12">
         <ComicEffect
           name="pow1"
           eager
@@ -58,27 +58,22 @@ export default function Home() {
           {/* Left Copy */}
           <div className="lg:col-span-7">
             <div className="mb-5 flex flex-wrap items-center gap-2.5">
-              <span className="comic-border rounded bg-popYellow px-3 py-1 font-pixel text-[9px] font-bold uppercase text-ink shadow-[3px_3px_0_#0e0e0e]">
+              <span className="comic-border rounded-full bg-black px-3.5 py-1 font-rubik text-xs font-extrabold uppercase tracking-wide text-stageYellow">
                 RGCET · DEPT OF CSE
               </span>
-              <span className="comic-border rounded bg-popCyan px-3 py-1 font-pixel text-[9px] font-bold uppercase text-ink shadow-[3px_3px_0_#0e0e0e]">
+              <span className="comic-border rounded-full bg-stageRed px-3.5 py-1 font-rubik text-xs font-extrabold uppercase tracking-wide text-white">
                 {REGISTRATION_META.datesLabel}
               </span>
             </div>
 
-            <h1 className="pixel-3d-text font-display text-6xl uppercase leading-[0.95] tracking-wider text-popYellow sm:text-7xl lg:text-8xl">
+            <h1 className="stage-hero-title text-6xl leading-[0.92] sm:text-7xl lg:text-8xl">
               COMFIESTA
-              <span className="pixel-3d-text-cyan mt-1 block text-popPink">2026</span>
+              <span className="mt-2 block text-stageYellow">2026</span>
             </h1>
 
-            <div className="pixel-3d-box mt-6 max-w-xl overflow-hidden rounded-xl bg-paper">
-              <RetroWindowBar
-                title="COMFIESTA_2026.EXE"
-                bgClass="bg-ink"
-                textClass="text-popGreen"
-                accent="#ff3b9a"
-              />
-              <p className="px-5 py-4 text-base font-medium leading-relaxed text-ink sm:text-lg">
+            <div className="stage-tab-card mt-8 max-w-xl rounded-none p-5 pt-10 sm:p-6 sm:pt-11">
+              <span className="stage-tab-label">COMFIESTA_2026.EXE</span>
+              <p className="font-rubik text-base font-medium leading-relaxed text-black sm:text-lg">
                 The loudest intercollege <strong>Computer Science &amp; Engineering</strong>{' '}
                 symposium at <strong>RGCET</strong> — 9 battle-ready events, 1.5 days of
                 code, trivia, AI prompts, gaming, box cricket, and pure comic-book chaos.
@@ -90,15 +85,15 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => scrollTo('technical')}
-                className="comic-border-thick comic-shadow comic-press inline-flex items-center gap-2 rounded-xl bg-popYellow px-6 py-3.5 font-mono text-sm font-bold uppercase text-ink"
+                className="stage-pill-btn text-sm"
               >
-                <Zap className="h-4 w-4 fill-ink" />
+                <Zap className="h-4 w-4 fill-stageYellow text-stageYellow" />
                 Explore 9 Events
               </button>
               <button
                 type="button"
                 onClick={() => scrollTo('schedule')}
-                className="comic-border-thick comic-shadow comic-press inline-flex items-center gap-2 rounded-xl bg-popCyan px-6 py-3.5 font-mono text-sm font-bold uppercase text-ink"
+                className="stage-pill-btn stage-pill-btn-red text-sm"
               >
                 <Calendar className="h-4 w-4" />
                 View Schedule
@@ -108,18 +103,19 @@ export default function Home() {
             {/* Quick Stat Stickers */}
             <div className="mt-8 grid max-w-lg grid-cols-3 gap-3">
               {[
-                { val: '09', label: 'Events', bg: 'bg-popPink text-white' },
-                { val: '1.5', label: 'Days', bg: 'bg-popYellow text-ink' },
-                { val: '₹40K+', label: 'Prize Pool*', bg: 'bg-popGreen text-ink' },
+                { val: '09', label: 'Events', bg: 'bg-stageRed text-white' },
+                { val: '1.5', label: 'Days', bg: 'bg-white text-black' },
+                { val: '₹40K+', label: 'Prize Pool*', bg: 'bg-stageBlue text-white' },
               ].map((stat) => (
                 <div
                   key={stat.label}
-                  className={`comic-border comic-shadow-sm rounded-xl p-3 text-center ${stat.bg}`}
+                  className={`comic-border-thick rounded-none p-3 text-center ${stat.bg}`}
+                  style={{ boxShadow: '0.4rem 0.4rem rgba(132, 81, 61, 0.35)' }}
                 >
-                  <div className="font-display text-3xl leading-none tracking-wide">
+                  <div className="font-rubik text-3xl font-extrabold italic leading-none tracking-tight">
                     {stat.val}
                   </div>
-                  <div className="mt-1 font-pixel text-[8px] uppercase">
+                  <div className="mt-1 font-rubik text-[10px] font-bold uppercase tracking-wider">
                     {stat.label}
                   </div>
                 </div>
@@ -174,7 +170,7 @@ export default function Home() {
               <span className="comic-border inline-block rounded bg-popYellow px-3 py-1 font-pixel text-[9px] uppercase text-ink shadow-[3px_3px_0_#0e0e0e]">
                 ISSUE #01 · ORIGIN STORY
               </span>
-              <h2 className="mt-3 font-display text-5xl uppercase tracking-wide text-ink sm:text-6xl">
+              <h2 className="stage-section-banner mt-3 text-4xl sm:text-5xl">
                 About Comfiesta 2026
               </h2>
             </div>
@@ -186,29 +182,30 @@ export default function Home() {
           <div className="grid gap-8 lg:grid-cols-12">
             {/* Speech Bubble Main Panel */}
             <ScrollReveal variant="left" delay={80} className="lg:col-span-7">
-              <div className="comic-border-thick comic-shadow speech-tail relative rounded-2xl bg-paper p-6 sm:p-8">
-                <p className="text-lg font-medium leading-relaxed text-ink sm:text-xl">
+              <div className="stage-tab-card p-6 pt-11 sm:p-8 sm:pt-12">
+                <span className="stage-tab-label">Origin Story</span>
+                <p className="font-rubik text-lg font-medium leading-relaxed text-black sm:text-xl">
                   Hosted by the <strong>Department of Computer Science &amp; Engineering</strong>{' '}
                   at <strong>Rajiv Gandhi College of Engineering and Technology (RGCET)</strong>,
                   Comfiesta 2026 brings coders, researchers, prompt engineers, gamers,
                   photographers, and cricket squads onto one electrifying campus stage.
                 </p>
-                <p className="mt-4 text-base leading-relaxed text-ink/80">
+                <p className="mt-4 font-rubik text-base leading-relaxed text-black/80">
                   Whether you are pitching your breakthrough paper, racing the buzzer in
                   Tech Quiz, out-prompting rivals in Gen-AI, or chasing sixes on Day 2 in
                   Box Cricket—every event has its own dedicated page with full rules and
                   instant Google Form registration.
                 </p>
               </div>
-              <div className="mt-8 flex flex-wrap items-center gap-3 pl-2">
-                <span className="comic-border inline-flex items-center gap-1.5 rounded-full bg-popCyan px-4 py-1.5 font-mono text-xs font-bold text-ink">
-                  <Sparkles className="h-3.5 w-3.5" /> Certificates for All
+              <div className="mt-7 flex flex-wrap items-center gap-4 pl-1">
+                <span className="stage-tag-bubble">
+                  <Sparkles className="h-3.5 w-3.5 text-stageYellow" /> Certificates for All
                 </span>
-                <span className="comic-border inline-flex items-center gap-1.5 rounded-full bg-popYellow px-4 py-1.5 font-mono text-xs font-bold text-ink">
-                  <Trophy className="h-3.5 w-3.5" /> Cash Prizes &amp; Trophies
+                <span className="stage-tag-bubble">
+                  <Trophy className="h-3.5 w-3.5 text-stageYellow" /> Cash Prizes &amp; Trophies
                 </span>
-                <span className="comic-border inline-flex items-center gap-1.5 rounded-full bg-popGreen px-4 py-1.5 font-mono text-xs font-bold text-ink">
-                  <Users className="h-3.5 w-3.5" /> Open to All Colleges
+                <span className="stage-tag-bubble">
+                  <Users className="h-3.5 w-3.5 text-stageYellow" /> Open to All Colleges
                 </span>
               </div>
             </ScrollReveal>
@@ -313,7 +310,7 @@ export default function Home() {
                 <Gamepad2 className="h-3.5 w-3.5" />
                 TRACK 02 · STICKER BOMB
               </span>
-              <h2 className="mt-3 font-display text-5xl uppercase tracking-wide text-ink sm:text-6xl">
+              <h2 className="stage-section-banner mt-3 text-4xl sm:text-5xl">
                 Non-Technical Events
               </h2>
             </div>
@@ -369,7 +366,7 @@ export default function Home() {
             <span className="comic-border inline-block rounded bg-paper px-3 py-1 font-pixel text-[9px] uppercase text-ink shadow-[3px_3px_0_#0e0e0e]">
               1.5-DAY TIMELINE · COMIC STRIP
             </span>
-            <h2 className="mt-3 font-display text-5xl uppercase tracking-wide text-ink sm:text-6xl">
+            <h2 className="stage-section-banner mt-3 text-4xl sm:text-5xl">
               Symposium Schedule
             </h2>
             <p className="mx-auto mt-2 max-w-xl font-mono text-xs font-bold text-ink/80 sm:text-sm">
@@ -472,7 +469,7 @@ export default function Home() {
               <span className="comic-border inline-block rounded bg-popYellow px-3 py-1 font-pixel text-[9px] uppercase text-ink shadow-[3px_3px_0_#0e0e0e]">
                 COLLECTIBLE DECK · RGCET CSE
               </span>
-              <h2 className="mt-3 font-display text-5xl uppercase tracking-wide text-ink sm:text-6xl">
+              <h2 className="stage-section-banner mt-3 text-4xl sm:text-5xl">
                 Team &amp; Committee
               </h2>
             </div>
@@ -544,7 +541,7 @@ export default function Home() {
                 <span className="comic-border inline-block rounded bg-ink px-3 py-1 font-pixel text-[9px] uppercase text-popYellow">
                   ZINE EDITION · Q&amp;A
                 </span>
-                <h2 className="mt-3 font-display text-5xl uppercase tracking-wide text-ink sm:text-6xl">
+                <h2 className="stage-section-banner mt-3 text-4xl sm:text-5xl">
                   Frequently Asked Questions
                 </h2>
               </ScrollReveal>
@@ -589,14 +586,12 @@ export default function Home() {
                 name="snap"
                 className="animate-float-slow absolute -right-4 -top-10 z-20 hidden w-28 rotate-12 sm:block lg:w-32"
               />
-              <div className="comic-border-thick comic-shadow-lg rounded-2xl bg-popYellow p-6 sm:p-8">
-                <span className="comic-border inline-block rounded bg-paper px-2.5 py-0.5 font-pixel text-[8px] uppercase text-ink">
-                  REACH THE CREW
-                </span>
-                <h3 className="mt-3 font-display text-4xl uppercase leading-none text-ink">
+              <div className="stage-tab-card p-6 pt-11 sm:p-8 sm:pt-12">
+                <span className="stage-tab-label">Reach the Crew</span>
+                <h3 className="font-rubik text-3xl font-extrabold uppercase leading-tight text-black">
                   Need Help? Drop a Signal!
                 </h3>
-                <p className="mt-2 font-mono text-xs font-bold leading-relaxed text-ink/85">
+                <p className="mt-2 font-rubik text-sm font-medium leading-relaxed text-black/80">
                   Questions about team sizes, travel, rules, or sponsorship slots? Hit us
                   up on Instagram or email.
                 </p>
@@ -606,7 +601,7 @@ export default function Home() {
                     href={REGISTRATION_META.instagramUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="comic-border comic-shadow-sm comic-press flex items-center gap-3 rounded-xl bg-popPink px-4 py-3 font-mono text-xs font-bold text-white"
+                    className="stage-pill-btn stage-pill-btn-red flex w-full justify-start text-xs"
                   >
                     <Instagram className="h-5 w-5" />
                     <span>{REGISTRATION_META.instagramHandle}</span>
@@ -614,9 +609,9 @@ export default function Home() {
 
                   <a
                     href={`mailto:${REGISTRATION_META.email}`}
-                    className="comic-border comic-shadow-sm comic-press flex items-center gap-3 rounded-xl bg-paper px-4 py-3 font-mono text-xs font-bold text-ink"
+                    className="stage-pill-btn flex w-full justify-start text-xs"
                   >
-                    <Mail className="h-5 w-5 text-ink" />
+                    <Mail className="h-5 w-5" />
                     <span>{REGISTRATION_META.email}</span>
                   </a>
 
@@ -624,12 +619,12 @@ export default function Home() {
                     href={REGISTRATION_META.mapUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="comic-border comic-shadow-sm comic-press flex items-start gap-3 rounded-xl bg-popCyan px-4 py-3 font-mono text-xs font-bold text-ink"
+                    className="comic-border flex items-start gap-3 rounded-2xl bg-stageYellow px-4 py-3 font-rubik text-xs font-bold text-black transition-colors hover:bg-stagePeach"
                   >
                     <MapPin className="mt-0.5 h-5 w-5 shrink-0" />
                     <span>
                       {REGISTRATION_META.collegeName}
-                      <span className="block font-normal">
+                      <span className="block font-medium">
                         {REGISTRATION_META.location}
                       </span>
                     </span>

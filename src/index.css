@@ -2,6 +2,43 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --stage-black: #000000;
+  --stage-gray: #f0f0f0;
+  --stage-white: #ffffff;
+  --stage-blue: #1b62b9;
+  --stage-dark-blue: #144c90;
+  --stage-red: #e63838;
+  --stage-dark-red: #a22929;
+  --stage-yellow: #ffea64;
+  --stage-dark-yellow: #fddd50;
+  --stage-peach: #ffcc99;
+  --stage-shadow: 0.5rem 0.5rem rgba(132, 81, 61, 0.35);
+  --stage-hero-shadow:
+    -1px -1px 0 #000, 0 -1px 0 #000, 1px -1px 0 #000,
+    -1px 0 0 #000, 1px 0 0 #000,
+    -1px 1px 0 #000, 0 1px 0 #000, 1px 1px 0 #000,
+    -2px -2px 0 #000, -1px -2px 0 #000, 0 -2px 0 #000, 1px -2px 0 #000, 2px -2px 0 #000,
+    2px -1px 0 #000, 2px 0 0 #000, 2px 1px 0 #000, 2px 2px 0 #000,
+    1px 2px 0 #000, 0 2px 0 #000, -1px 2px 0 #000, -2px 2px 0 #000,
+    -2px 1px 0 #000, -2px 0 0 #000, -2px -1px 0 #000,
+    -3px 3px 0 #000, 0 3px 0 #000, 3px 3px 0 #000,
+    -3px 5px 0 #000, 0 5px 0 #000, 3px 5px 0 #000,
+    -3px 7px 0 #000, 0 7px 0 #000, 3px 7px 0 #000,
+    -3px 9px 0 #000, 0 9px 0 #000, 3px 9px 0 #000,
+    -3px 11px 0 #000, 0 11px 0 #000, 3px 11px 0 #000,
+    -3px 13px 0 #000, 0 13px 0 #000, 3px 13px 0 #000,
+    -3px 15px 0 #000, 0 15px 0 #000, 3px 15px 0 #000;
+  --stage-link-shadow:
+    -1px -1px 0 #000, 0 -1px 0 #000, 1px -1px 0 #000,
+    -1px 0 0 #000, 1px 0 0 #000,
+    -1px 1px 0 #000, 0 1px 0 #000, 1px 1px 0 #000,
+    -2px -2px 0 #000, -1px -2px 0 #000, 0 -2px 0 #000, 1px -2px 0 #000, 2px -2px 0 #000,
+    2px -1px 0 #000, 2px 0 0 #000, 2px 1px 0 #000, 2px 2px 0 #000,
+    1px 2px 0 #000, 0 2px 0 #000, -1px 2px 0 #000, -2px 2px 0 #000,
+    -2px 1px 0 #000, -2px 0 0 #000, -2px -1px 0 #000;
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
@@ -9,9 +46,15 @@
   }
 
   body {
-    font-family: 'Space Grotesk', system-ui, sans-serif;
+    font-family: 'Rubik', 'Space Grotesk', system-ui, sans-serif;
+    background-color: var(--stage-yellow);
+    background-image:
+      radial-gradient(var(--stage-dark-yellow) 20%, transparent 0),
+      radial-gradient(var(--stage-dark-yellow) 20%, transparent 0);
+    background-size: 20px 20px;
+    background-position: 0 0, 10px 10px;
     overflow-x: hidden;
-    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffe600' stroke='%230e0e0e' stroke-width='2' stroke-linejoin='miter' d='M3 2 L3 19 L8 15 L11 22 L14 20 L11 13 L18 13 Z'/%3E%3C/svg%3E") 3 2, auto;
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffea64' stroke='%23000000' stroke-width='2' stroke-linejoin='miter' d='M3 2 L3 19 L8 15 L11 22 L14 20 L11 13 L18 13 Z'/%3E%3C/svg%3E") 3 2, auto;
   }
 
   a,
@@ -19,6 +62,164 @@
   [role="button"] {
     cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23ff3b9a' stroke='%230e0e0e' stroke-width='2' stroke-linejoin='miter' d='M3 2 L3 19 L8 15 L11 22 L14 20 L11 13 L18 13 Z'/%3E%3C/svg%3E") 3 2, pointer;
   }
+}
+
+/* ==================== STYLE STAGE (RUBIK POP-COMIC) UTILITIES ==================== */
+
+.bg-stage-dots {
+  background-color: var(--stage-yellow);
+  background-image:
+    radial-gradient(var(--stage-dark-yellow) 20%, transparent 0),
+    radial-gradient(var(--stage-dark-yellow) 20%, transparent 0);
+  background-size: 20px 20px;
+  background-position: 0 0, 10px 10px;
+}
+
+.stage-hero-title {
+  font-family: 'Rubik', sans-serif;
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: -0.04em;
+  color: var(--stage-white);
+  text-shadow: var(--stage-hero-shadow);
+}
+
+.stage-section-banner {
+  display: inline-block;
+  padding: 0.25em 0.65em;
+  color: var(--stage-white);
+  background-color: var(--stage-black);
+  font-family: 'Rubik', sans-serif;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  transform: skewX(-10deg) rotate(-2deg);
+  box-shadow: 6px 6px 0 rgba(132, 81, 61, 0.35);
+}
+
+.stage-panel {
+  border: 0.25rem solid var(--stage-black);
+  background-color: var(--stage-white);
+  box-shadow: var(--stage-shadow);
+}
+
+.stage-tab-card {
+  position: relative;
+  border: 0.25rem solid var(--stage-black);
+  background-color: var(--stage-white);
+  box-shadow: var(--stage-shadow);
+}
+
+.stage-tab-label {
+  position: absolute;
+  top: -0.25rem;
+  left: -0.25rem;
+  padding: 0.3em 1em;
+  color: var(--stage-white);
+  background-color: var(--stage-black);
+  font-family: 'Rubik', sans-serif;
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.stage-nav-bar {
+  border: 0.25rem solid var(--stage-black);
+  border-radius: 2em;
+  background-color: var(--stage-red);
+  box-shadow:
+    inset 0.1875rem 0.1875rem var(--stage-white),
+    inset -0.1875rem -0.1875rem var(--stage-black),
+    var(--stage-shadow);
+}
+
+.stage-nav-link {
+  color: var(--stage-white);
+  font-family: 'Rubik', sans-serif;
+  font-weight: 600;
+  text-transform: uppercase;
+  text-shadow: var(--stage-link-shadow);
+  border: 0.1875rem solid transparent;
+  border-radius: 2em;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease, box-shadow 120ms ease;
+}
+
+.stage-nav-link:hover,
+.stage-nav-link:focus-visible {
+  background-color: var(--stage-dark-red);
+  border-color: var(--stage-black);
+  color: var(--stage-gray);
+  transform: translateY(1px);
+  box-shadow: inset 0.125em 0.125em var(--stage-black);
+}
+
+.stage-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.75em 1.25em;
+  color: var(--stage-white);
+  background-color: var(--stage-blue);
+  font-family: 'Rubik', sans-serif;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+  text-shadow: var(--stage-link-shadow);
+  border: 0.1875rem solid var(--stage-black);
+  border-radius: 2em;
+  box-shadow:
+    inset 0.1875rem 0.1875rem var(--stage-white),
+    inset -0.1875rem -0.1875rem var(--stage-black);
+  transition: background-color 140ms ease, transform 120ms ease, box-shadow 120ms ease;
+}
+
+.stage-pill-btn:hover,
+.stage-pill-btn:focus-visible {
+  background-color: var(--stage-dark-blue);
+  color: var(--stage-gray);
+  transform: translateY(1px);
+  box-shadow: inset 0.125em 0.125em var(--stage-black);
+}
+
+.stage-pill-btn-red {
+  background-color: var(--stage-red);
+}
+
+.stage-pill-btn-red:hover,
+.stage-pill-btn-red:focus-visible {
+  background-color: var(--stage-dark-red);
+}
+
+.stage-tag-bubble {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45em 0.85em;
+  color: var(--stage-white);
+  background-color: var(--stage-black);
+  border-radius: 0.5em;
+  font-family: 'Rubik', sans-serif;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.stage-tag-bubble::before {
+  content: '';
+  position: absolute;
+  left: 0.75em;
+  bottom: -0.55em;
+  width: 0;
+  height: 0;
+  border-top: 5px solid var(--stage-black);
+  border-left: 14px solid var(--stage-black);
+  border-right: 5px solid transparent;
+  border-bottom: 10px solid transparent;
 }
 
 /* ==================== COMIC / NEO-BRUTALIST UTILITIES ==================== */

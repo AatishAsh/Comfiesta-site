@@ -751,7 +751,7 @@ export default function PacManGame() {
       </div>
 
       {/* Mobile Touch D-Pad */}
-      <div className="mt-1 grid grid-cols-3 gap-2 sm:hidden">
+      <div className="mt-6 grid grid-cols-3 gap-2 sm:hidden">
         <div />
         <button
           type="button"
