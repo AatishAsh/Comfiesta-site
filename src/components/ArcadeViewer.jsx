@@ -690,28 +690,82 @@ export default function ArcadeViewer() {
     setPhase('exiting');
 
     const tempTarget = new THREE.Vector3();
-    // Retrace of the entrance beats with IDENTICAL timing/easing (no whip):
-    // segment 1 reverses FACE (480ms easeInOutCubic, focus -> hero),
-    // segment 2 reverses GLIDE (560ms easeInOutCubic, fullscreen center
-    // -> hero slot, camera -> idle) — same durations + curves as entrance.
-    const PHASE_EXIT_FACE_MS = PHASE_FACE_MS; // 480ms, easeInOutCubic
-    const PHASE_EXIT_GLIDE_MS = PHASE_GLIDE_MS; // 560ms, easeInOutCubic
-    const PHASE_EXIT_TOTAL_MS = PHASE_EXIT_FACE_MS + PHASE_EXIT_GLIDE_MS;
+    // Mobile exit: retraces the entrance beats (480ms reverse-FACE +
+    // 560ms reverse-GLIDE, easeInOutCubic) — unchanged.
+    // Desktop exit: ONE continuous flight home (1560ms) instead of the
+    // old segmented swing. Every channel runs the whole way on its own
+    // smootherstep window (zero velocity + acceleration at both ends, so
+    // nothing starts/stops abruptly, freezes mid-beat, or runs linear):
+    // theta completes a single 335° turn spread over ~1.4s (peak speed
+    // ~1/3 of the old 560ms swing), the target follows a raised arc,
+    // radius breathes out mid-flight, phi arcs up then settles, and the
+    // stage only starts flying home once the camera has pulled back.
+    const PHASE_EXIT_FACE_MS = PHASE_FACE_MS; // 480ms, mobile only
+    const PHASE_EXIT_GLIDE_MS = PHASE_GLIDE_MS; // 560ms, mobile only
+    const PHASE_EXIT_TOTAL_MS = PHASE_EXIT_FACE_MS + PHASE_EXIT_GLIDE_MS; // mobile only
+    const PHASE_EXIT_DESKTOP_MS = 690;
+    const isDesktopExit = !isMobileVpNow;
+    const smootherstep = (x) => {
+      const c = Math.min(1, Math.max(0, x));
+      return c * c * c * (c * (c * 6 - 15) + 10);
+    };
+    const exitWindow = (t, a, b) => smootherstep((t - a) / (b - a));
+    // Idle direction on the branch the 450° facing pose unwinds onto (785°)
+    const idleThetaEndDesktop = idleThetaLong + Math.PI * 2;
+    // Raised midpoint so the camera target arcs instead of cutting a chord
+    const exitArcCtrl = heroTarget.clone();
+    exitArcCtrl.y += boxSize.y * 0.055;
     const startTime = performance.now();
 
     const tick = (now) => {
       const elapsed = now - startTime;
 
       if (backdropEl) {
+        // Desktop fades on the flight's own smootherstep (slow-fast-slow,
+        // never linear); mobile keeps its linear fade over its segments.
         backdropEl.style.opacity = String(
-          Math.max(0, 1 - elapsed / PHASE_EXIT_TOTAL_MS),
+          isDesktopExit
+            ? 1 - smootherstep(elapsed / PHASE_EXIT_DESKTOP_MS)
+            : Math.max(0, 1 - elapsed / PHASE_EXIT_TOTAL_MS),
         );
       }
 
+      if (isDesktopExit) {
+        if (elapsed < PHASE_EXIT_DESKTOP_MS) {
+          const rawT = elapsed / PHASE_EXIT_DESKTOP_MS;
+          const thetaT = exitWindow(rawT, 0.04, 0.96);
+          const targetT = exitWindow(rawT, 0.02, 0.9);
+          const stageT = exitWindow(rawT, 0.18, 1);
+          const settleT = exitWindow(rawT, 0, 1);
+          // Quadratic bezier focus -> raised hero arc -> cabinet center
+          const mt = 1 - targetT;
+          tempTarget.set(
+            mt * mt * focusPose.target.x + 2 * mt * targetT * exitArcCtrl.x + targetT * targetT * boxCenter.x,
+            mt * mt * focusPose.target.y + 2 * mt * targetT * exitArcCtrl.y + targetT * targetT * boxCenter.y,
+            mt * mt * focusPose.target.z + 2 * mt * targetT * exitArcCtrl.z + targetT * targetT * boxCenter.z,
+          );
+          const arcBump = Math.sin(settleT * Math.PI);
+          setCameraFromSpherical(
+            camera,
+            tempTarget,
+            lerp(MONITOR_THETA_RAD, idleThetaEndDesktop, thetaT),
+            lerp(focusPose.phiRad, IDLE_PHI_RAD, settleT) + arcBump * 0.09,
+            lerp(focusPose.radius, idleRadius, settleT) + arcBump * idleRadius * 0.055,
+            lerp(startFov, DEFAULT_FOV_DEG, settleT),
+          );
+          stageEl.style.transform = `translate3d(${lerp(0, endTx, stageT)}px, ${lerp(0, endTy, stageT)}px, 0) scale(${lerp(1, endScale, stageT)})`;
+          animRafRef.current = requestAnimationFrame(tick);
+          return;
+        }
+        animRafRef.current = null;
+        finishExitArcade();
+        return;
+      }
+
+      // --- Mobile path below (desktop handled above) ---
       if (elapsed < PHASE_EXIT_FACE_MS) {
         // Reverse FACE: focused CRT pose -> centered hero pose (stage stays
-        // fullscreen). No rotation at all: theta frozen at the facing
-        // angle (450°) for the whole exit — only target/phi/radius settle.
+        // fullscreen), theta frozen at the facing angle (450°).
         const t = easeInOutCubic(elapsed / PHASE_EXIT_FACE_MS);
         stageEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
         tempTarget.lerpVectors(focusPose.target, heroTarget, t);
@@ -728,34 +782,11 @@ export default function ArcadeViewer() {
       }
 
       if (elapsed < PHASE_EXIT_TOTAL_MS) {
-        // Reverse GLIDE — simultaneous swing + retreat, not sequenced:
-        // the FRONT swings left at the same time as the back moves,
-        // until the back faces the travel direction (toward the slot);
-        // the move continues with the back leading, then as the back
-        // settles into place the front swings right back to its normal
-        // (idle) facing. Mobile: plain lerp — face rotates right
+        // Mobile reverse GLIDE: plain eased lerp — face rotates
         // continuously as the back moves to its place.
         const rawT = (elapsed - PHASE_EXIT_FACE_MS) / PHASE_EXIT_GLIDE_MS;
         const tStage = easeInOutCubic(rawT);
-        const isMobileNow = vpW < 640 || vpW / Math.max(vpH, 1) < 0.85;
-        const smooth01 = (x) => {
-          const c = Math.min(1, Math.max(0, x));
-          return c * c * (3 - 2 * c);
-        };
-        // Desktop swing-left peak: front turned 90° left (540°), back
-        // toward the slot; final idle direction on the same branch (785°)
-        const swingLeftTheta = MONITOR_THETA_RAD + Math.PI / 2;
-        const idleThetaEnd = idleThetaLong + Math.PI * 2;
-        let theta;
-        if (isMobileNow) {
-          theta = lerp(MONITOR_THETA_RAD, idleThetaEnd, tStage);
-        } else if (rawT < 0.55) {
-          // Front swings left WHILE moving back (first 45% of glide)
-          theta = lerp(MONITOR_THETA_RAD, swingLeftTheta, smooth01(rawT / 0.45));
-        } else {
-          // Back settles while front swings right back to idle facing
-          theta = lerp(swingLeftTheta, idleThetaEnd, smooth01((rawT - 0.55) / 0.45));
-        }
+        const theta = lerp(MONITOR_THETA_RAD, idleThetaEndDesktop, tStage);
         stageEl.style.transform = `translate3d(${lerp(0, endTx, tStage)}px, ${lerp(0, endTy, tStage)}px, 0) scale(${lerp(1, endScale, tStage)})`;
         tempTarget.lerpVectors(heroTarget, boxCenter, tStage);
         setCameraFromSpherical(
